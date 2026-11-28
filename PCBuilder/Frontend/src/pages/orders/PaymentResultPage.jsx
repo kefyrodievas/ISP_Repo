@@ -1,21 +1,11 @@
 
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import {
-  getOrder,
-  updateOrderStatus,
-} from '../../data/mockOrder'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { getOrder } from '../../data/mockOrder'
 
 function PaymentResultPage() {
   const { id } = useParams()
-  const [order, setOrder] = useState(() => getOrder(id))
-
-  useEffect(() => {
-    if (order && order.status === 'Nesumokėtas') {
-      updateOrderStatus(id, 'Sumokėtas')
-      setOrder(getOrder(id))
-    }
-  }, [id])
+  const { state } = useLocation()
+  const order = getOrder(id)
 
   if (!order) {
     return (
@@ -53,6 +43,26 @@ function PaymentResultPage() {
     )
   }
 
+  if (order.status !== 'Sumokėtas') {
+    return (
+      <section className="payment-result-page">
+        <div className="page-heading">
+          <h1>Apmokėjimo rezultatas</h1>
+          <p>Jūsų užsakymo apmokėjimo informacija.</p>
+        </div>
+
+        <div className="payment-result">
+          <h2>Apmokėjimas neužbaigtas</h2>
+          <p>Užsakymo apmokėjimas nebuvo patvirtintas.</p>
+
+          <Link to={`/orders/${id}/payment`} className="primary-button">
+            Grįžti prie apmokėjimo
+          </Link>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="payment-result-page">
       <div className="page-heading">
@@ -73,6 +83,10 @@ function PaymentResultPage() {
         <p>
           <strong>Siuntos kodas:</strong> {order.shipmentCode || 'Nesukurta'}
         </p>
+
+        {state?.shipmentWarning && (
+          <p role="alert" className="catalog-error">{state.shipmentWarning}</p>
+        )}
 
         <Link to={`/orders/${id}`} className="primary-button">
           Grįžti į užsakymą

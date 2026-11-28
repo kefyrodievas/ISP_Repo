@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { formatEuro } from '../../data/mockData'
+import { getAddress } from '../../data/mockAddress'
 import {
   getOrder,
   updateOrdersFromServer,
@@ -57,6 +58,19 @@ function OrderDetailsPage() {
   }
 
   const total = order.productSum - order.discount
+  const address = order.addressId
+    ? getAddress(order.addressId)
+    : order.address
+  const formattedAddress = address
+    ? [
+      address.country,
+      address.city,
+      address.street,
+      address.houseNumber,
+      address.apartmentNumber,
+      address.postalCode,
+    ].filter(Boolean).join(', ')
+    : ''
 
   const canCancel =
     (order.status === 'Nesumokėtas' || order.status === 'Sumokėtas') &&
@@ -95,12 +109,10 @@ function OrderDetailsPage() {
                 <td>Siuntos kodas</td>
                 <td>{order.shipmentCode || 'Nesukurta'}</td>
               </tr>
-              {order.address && (
+              {address && (
                 <tr>
                   <td>Pristatymo adresas</td>
-                  <td>
-                    {Object.values(order.address).filter(Boolean).join(', ')}
-                  </td>
+                  <td>{formattedAddress}</td>
                 </tr>
               )}
             </tbody>

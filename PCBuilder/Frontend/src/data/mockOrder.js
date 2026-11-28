@@ -1,6 +1,7 @@
 
-import { getCurrentPrice } from './mockData'
+import { getCurrentPrice, getMockBuyerAccount } from './mockData'
 import { getCart, removeCart } from './demoCart'
+import { saveAddress } from './mockAddress'
 
 const STORAGE_KEY = 'pcbuilder-demo-orders'
 const API_URL = 'http://localhost:5197/api/orders'
@@ -12,10 +13,6 @@ function getCurrentDate() {
   const day = String(date.getDate()).padStart(2, '0')
 
   return `${year}-${month}-${day}`
-}
-
-function createShipmentCode(id) {
-  return `SHIP-${String(id).padStart(6, '0')}`
 }
 
 function saveOrders(orders) {
@@ -78,13 +75,32 @@ export function getOrders() {
     let changed = false
 
     orders.forEach((order) => {
-      if (order.shipmentCode === undefined) {
-        order.shipmentCode = null
+      if (order.buyerAccountId === undefined || order.buyerAccountId === null) {
+        order.buyerAccountId = getMockBuyerAccount().id
         changed = true
       }
 
-      if (order.status === 'Sumokėtas' && !order.shipmentCode) {
-        order.shipmentCode = createShipmentCode(order.id)
+      if (order.address && !order.addressId) {
+        order.addressId = saveAddress(order.address)
+        delete order.address
+        changed = true
+      } else if (order.address === null) {
+        delete order.address
+        changed = true
+      }
+
+      if (order.addressId === undefined) {
+        order.addressId = null
+        changed = true
+      }
+
+      if (order.bank === undefined) {
+        order.bank = null
+        changed = true
+      }
+
+      if (order.shipmentCode === undefined) {
+        order.shipmentCode = null
         changed = true
       }
     })
@@ -125,9 +141,12 @@ export function createOrder() {
       ) + 1
     ),
     creationDate: getCurrentDate(),
+    buyerAccountId: getMockBuyerAccount().id,
     paymentDate: null,
     deliveryDate: null,
     shipmentCode: null,
+    addressId: null,
+    bank: null,
     configurations: [],
     parts: [{
       name: part.name,
@@ -136,7 +155,6 @@ export function createOrder() {
     productSum,
     discount,
     status: 'Nesumokėtas',
-    address: null,
   }
 
   orders.push(newOrder)
@@ -154,13 +172,13 @@ export function updateOrderAddress(id, address) {
 
   if (!order || order.status !== 'Nesumokėtas') return false
 
-  order.address = { ...address }
+  order.addressId = saveAddress(address)
   saveOrders(orders)
 
-  return true
+  return order.addressId
 }
 
-export function updateOrderStatus(id, status) {
+export function updateOrderStatus(id, status, paymentDetails = null) {
   const orders = getOrders()
   const order = orders.find(
     (entry) => entry.id === String(id)
@@ -172,10 +190,8 @@ export function updateOrderStatus(id, status) {
 
   if (status === 'Sumokėtas') {
     order.paymentDate = getCurrentDate()
-
-    if (!order.shipmentCode) {
-      order.shipmentCode = createShipmentCode(order.id)
-    }
+    order.bank = paymentDetails?.bank || null
+    order.shipmentCode = paymentDetails?.shipmentCode || null
   }
 
   saveOrders(orders)

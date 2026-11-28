@@ -2,6 +2,12 @@
 using MockShippingService.Models;
 using MockShippingService.Services;
 
+if (args.Contains("--server", StringComparer.OrdinalIgnoreCase))
+{
+    await RunServer(args);
+    return;
+}
+
 const string apiUrl = "http://localhost:5197/api/orders/shipping/status";
 const string apiKey = "mock-shipping-secret";
 
@@ -85,4 +91,31 @@ while (true)
         Console.WriteLine("Nepavyko susisiekti su PC Builder API.");
         Console.WriteLine(exception.Message);
     }
+}
+
+static async Task RunServer(string[] args)
+{
+    var serverArgs = args
+        .Where(argument => !string.Equals(argument, "--server", StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+    var builder = WebApplication.CreateBuilder(serverArgs);
+    builder.Services.AddOpenApi();
+    var app = builder.Build();
+
+    app.MapOpenApi();
+
+    app.MapPost("/api/shipments", (CreateShipmentRequest request) =>
+    {
+        string shipmentCode = $"SHIP-{request.OrderId.PadLeft(6, '0')}";
+
+        return Results.Ok(new CreateShipmentResponse(
+            true,
+            shipmentCode,
+            "Shipment ordered."));
+    })
+    .WithName("CreateShipment")
+    .WithSummary("Create a shipment for an order")
+    .Produces<CreateShipmentResponse>();
+
+    await app.RunAsync();
 }

@@ -1,0 +1,14 @@
+@baseUrl = http://localhost:5220
+
+### Submit a mock payment; the service always approves without storing it
+POST {{baseUrl}}/api/payments
+Content-Type: application/json
+
+{
+  "orderId": "1",
+  "amount": 549.00,
+  "bank": "SEB",
+  "firstName": "Tomas",
+  "lastName": "Jonaitis",
+  "email": "tomas.jonaitis@example.lt"
+}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { accounts, blocks } from '../../data/mockData'
+import { accounts, blocks, getRoleLabel } from '../../data/mockData'
 
 function createAccount(account) {
   const block = blocks.find((item) => item.accountId === account.id) || null
@@ -165,7 +165,7 @@ function AccountStatusPage() {
                   {account.firstName} {account.lastName}
                 </td>
                 <td>{account.email}</td>
-                <td>{account.role}</td>
+                <td>{getRoleLabel(account.role)}</td>
                 <td>{account.registrationDate}</td>
                 <td>
                   {account.isBlocked ? (

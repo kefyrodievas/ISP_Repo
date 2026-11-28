@@ -1,20 +1,26 @@
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { formatEuro } from '../../data/mockData'
+import { accounts, formatEuro } from '../../data/mockData'
 import {
   getOrder,
   updateOrderAddress,
+  updateOrderStatus,
 } from '../../data/mockOrder'
 
 function PaymentPage() {
   const navigate = useNavigate()
   const { id } = useParams()
+  const [paymentError, setPaymentError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const order = getOrder(id)
 
   const canPay = order && order.status === 'Nesumokėtas'
 
-  function HandleSubmit(event) {
+  async function HandleSubmit(event) {
     event.preventDefault()
+    setPaymentError('')
+    setIsSubmitting(true)
 
     const formData = new FormData(event.currentTarget)
 
@@ -25,14 +31,83 @@ function PaymentPage() {
       houseNumber: formData.get('houseNumber'),
       apartmentNumber: formData.get('apartmentNumber'),
       postalCode: formData.get('postalCode'),
-      bank: formData.get('bank'),
+    }
+    const bank = formData.get('bank')
+    const buyer = accounts.find(
+      (account) => account.id === order.buyerAccountId
+    )
+
+    if (!buyer) {
+      setPaymentError('Nepavyko rasti pirkėjo paskyros duomenų.')
+      setIsSubmitting(false)
+      return
     }
 
-    const updated = updateOrderAddress(id, address)
+    try {
+      const addressId = updateOrderAddress(id, address)
+      const orderWithAddress = getOrder(id)
 
-    if (!updated) return
+      if (!addressId || !orderWithAddress) {
+        throw new Error('Nepavyko išsaugoti užsakymo adreso.')
+      }
 
-    navigate(`/orders/${id}/payment/result`)
+      const syncResponse = await fetch('/api/orders/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify([orderWithAddress]),
+      })
+
+      if (!syncResponse.ok) {
+        throw new Error('Nepavyko paruošti užsakymo apmokėjimui.')
+      }
+
+      const response = await fetch(`/api/orders/${id}/payment`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...address,
+          addressId,
+          bank,
+          firstName: buyer.firstName,
+          lastName: buyer.lastName,
+          email: buyer.email,
+        }),
+      })
+      const result = await response.json()
+
+      if (result.paymentApproved !== true) {
+        setPaymentError(result.message || 'Apmokėjimas nepavyko.')
+        return
+      }
+
+      const statusUpdated = updateOrderStatus(id, 'Sumokėtas', {
+        bank,
+        shipmentCode: result.shipmentCode,
+      })
+
+      if (!statusUpdated) {
+        setPaymentError('Apmokėjimas priimtas, tačiau užsakymo duomenų nepavyko atnaujinti.')
+        return
+      }
+
+      navigate(`/orders/${id}/payment/result`, {
+        state: {
+          shipmentWarning: result.shipmentCreated ? '' : result.message,
+        },
+      })
+    } catch (error) {
+      setPaymentError(
+        error instanceof Error
+          ? error.message
+          : 'Nepavyko susisiekti su apmokėjimo sistema.'
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   if (!order) {
@@ -80,6 +155,8 @@ function PaymentPage() {
       </div>
 
       <form className="payment-form" onSubmit={HandleSubmit}>
+        {paymentError && <p role="alert" className="catalog-error">{paymentError}</p>}
+
         <div className="payment-section">
           <h2>Pristatymo adresas</h2>
 
@@ -173,8 +250,8 @@ function PaymentPage() {
             Grįžti į užsakymą
           </Link>
 
-          <button type="submit" className="primary-button">
-            Apmokėti užsakymą
+          <button type="submit" className="primary-button" disabled={isSubmitting}>
+            {isSubmitting ? 'Apmokama...' : 'Apmokėti užsakymą'}
           </button>
         </div>
       </form>

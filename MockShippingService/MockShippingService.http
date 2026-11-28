@@ -1,0 +1,17 @@
+@baseUrl = http://localhost:5210
+
+### Create a shipment
+POST {{baseUrl}}/api/shipments
+Content-Type: application/json
+
+{
+  "orderId": "1",
+  "address": {
+    "country": "Lithuania",
+    "city": "Vilnius",
+    "street": "Test Street",
+    "houseNumber": "1",
+    "apartmentNumber": null,
+    "postalCode": "LT-00000"
+  }
+}

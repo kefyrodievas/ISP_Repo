@@ -464,85 +464,115 @@ export const promotions = [
 export const accounts = [
   {
     id: 1,
+    username: 'tomas.jonaitis',
     firstName: 'Tomas',
     lastName: 'Jonaitis',
     email: 'tomas.jonaitis@example.lt',
-    role: 'Pirkėjas',
+    role: 'Buyer',
     isBlocked: false,
     registrationDate: '2025-03-14',
     lastLoginDate: '2026-11-05',
   },
   {
     id: 2,
+    username: 'egle.petraitiene',
     firstName: 'Eglė',
     lastName: 'Petraitienė',
     email: 'egle.petraitiene@example.lt',
-    role: 'Pirkėjas',
+    role: 'Buyer',
     isBlocked: true,
     registrationDate: '2025-06-02',
     lastLoginDate: '2026-10-02',
   },
   {
     id: 3,
+    username: 'marius.kazlauskas',
     firstName: 'Marius',
     lastName: 'Kazlauskas',
     email: 'marius.kazlauskas@example.lt',
-    role: 'Pardavėjas',
+    role: 'Seller',
     isBlocked: false,
     registrationDate: '2024-11-20',
     lastLoginDate: '2026-11-06',
   },
   {
     id: 4,
+    username: 'ruta.butkute',
     firstName: 'Rūta',
     lastName: 'Butkutė',
     email: 'ruta.butkute@example.lt',
-    role: 'Pirkėjas',
+    role: 'Buyer',
     isBlocked: false,
     registrationDate: '2026-01-10',
     lastLoginDate: '2026-11-01',
   },
   {
     id: 5,
+    username: 'darius.vasiliauskas',
     firstName: 'Darius',
     lastName: 'Vasiliauskas',
     email: 'darius.vasiliauskas@example.lt',
-    role: 'Administratorius',
+    role: 'Administrator',
     isBlocked: false,
     registrationDate: '2023-09-05',
     lastLoginDate: '2026-11-07',
   },
   {
     id: 6,
+    username: 'ieva.stankeviciute',
     firstName: 'Ieva',
     lastName: 'Stankevičiūtė',
     email: 'ieva.stankeviciute@example.lt',
-    role: 'Pardavėjas',
+    role: 'Seller',
     isBlocked: true,
     registrationDate: '2025-02-18',
     lastLoginDate: '2026-09-15',
   },
   {
     id: 7,
+    username: 'lukas.urbonas',
     firstName: 'Lukas',
     lastName: 'Urbonas',
     email: 'lukas.urbonas@example.lt',
-    role: 'Pirkėjas',
+    role: 'Buyer',
     isBlocked: false,
     registrationDate: '2026-04-22',
     lastLoginDate: '2026-10-28',
   },
   {
     id: 8,
+    username: 'agne.zukauskiene',
     firstName: 'Agnė',
     lastName: 'Žukauskienė',
     email: 'agne.zukauskiene@example.lt',
-    role: 'Administratorius',
+    role: 'Administrator',
     isBlocked: false,
     registrationDate: '2024-05-30',
     lastLoginDate: '2026-11-06',
   },
 ]
+
+export function getMockBuyerAccount() {
+  const account = accounts.find(
+    (item) => item.role === 'Buyer' && !item.isBlocked
+  )
+
+  if (!account) {
+    throw new Error('No active mock buyer account is configured.')
+  }
+
+  return account
+}
+
+export function getRoleLabel(role) {
+  const labels = {
+    Buyer: 'Pirkėjas',
+    Seller: 'Pardavėjas',
+    Administrator: 'Administratorius',
+  }
+
+  return labels[role] || role
+}
 
 export const blocks = [
   {
