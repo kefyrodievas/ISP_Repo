@@ -1,4 +1,3 @@
-
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { formatEuro } from '../../data/mockData'
 import {
@@ -14,7 +13,7 @@ function PaymentPage() {
 
   const canPay = order && order.status === 'Nesumokėtas'
 
-  function handleSubmit(event) {
+  function HandleSubmit(event) {
     event.preventDefault()
 
     const formData = new FormData(event.currentTarget)
@@ -80,7 +79,7 @@ function PaymentPage() {
         <p>Įveskite pristatymo adresą ir pasirinkite banką.</p>
       </div>
 
-      <form className="payment-form" onSubmit={handleSubmit}>
+      <form className="payment-form" onSubmit={HandleSubmit}>
         <div className="payment-section">
           <h2>Pristatymo adresas</h2>
 

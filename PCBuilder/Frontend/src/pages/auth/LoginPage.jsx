@@ -1,14 +1,13 @@
-
 import FormField from '../../components/forms/FormField'
 
 function LoginPage() {
-  function handleSubmit(event) {
+  function HandleSubmit(event) {
     event.preventDefault()
   }
 
   return (
     <section className="register-page">
-      <form className="register-form" onSubmit={handleSubmit}>
+      <form className="register-form" onSubmit={HandleSubmit}>
         <h1>Prisijungimas</h1>
 
         <p className="register-description">

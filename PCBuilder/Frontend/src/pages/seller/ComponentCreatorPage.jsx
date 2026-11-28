@@ -1,17 +1,16 @@
 import { useParams } from 'react-router-dom'
 import { useState } from 'react'
-import { kompiuterioDalys } from '../../data/mockData'
-import { kainos } from '../../data/mockData'
+import { computerParts, prices } from '../../data/mockData'
 
 function HandleDelete(id) {
-        if (confirm("Ar tikrai norite ištrinti komponentą (id " + id + ")?")) {
-            alert('Komponento ištrynimas bus galimas prijungus duomenų bazę.')
-        }
+    if (confirm("Ar tikrai norite ištrinti komponentą (id " + id + ")?")) {
+        alert('Komponento ištrynimas bus galimas prijungus duomenų bazę.')
     }
+}
 
 function ComponentCreatorPage() {
     const { id } = useParams()
-    const component = kompiuterioDalys.find((component) => component.id.toString() === id)
+    const component = computerParts.find((component) => component.id.toString() === id)
 
     if (!component && id !== "new") {
         return (
@@ -37,22 +36,22 @@ function ComponentCreatorPage() {
         )
     }
     else {
-        const [manufacturer, setManufacturer] = id === "new" ? 
-            useState("") : useState(component.gamintojas);
-        const [model, setModel] = id === "new" ? 
-            useState("") : useState(component.modelis);
+        const [manufacturer, setManufacturer] = id === "new" ?
+            useState("") : useState(component.manufacturer)
+        const [model, setModel] = id === "new" ?
+            useState("") : useState(component.model)
         const [price, setPrice] = id === "new" ?
-            useState(0) : useState(kainos.findLast((price) => price.dalisId.toString() === id).kaina);
-        const [connectors, setConnectors] = id === "new" ? 
-            useState("") : useState(component.jungtys.join(', '));
-        const [dimensions, setDimensions] = id === "new" ? 
-            useState("") : useState(component.matmenys);
+            useState(0) : useState(prices.findLast((price) => price.partId.toString() === id).price)
+        const [connectors, setConnectors] = id === "new" ?
+            useState("") : useState(component.connectors.join(', '))
+        const [dimensions, setDimensions] = id === "new" ?
+            useState("") : useState(component.dimensions)
 
-        
+
         function HandleSave() {
             alert('Komponento išsaugojimas bus galimas prijungus duomenų bazę.')
         }
-        
+
         return (
             <section className="order-details-page">
                 <div className="page-heading">
@@ -124,13 +123,13 @@ function ComponentCreatorPage() {
                                             onChange={(e) => setPrice(e.target.value)}
                                         />
                                     </div>
-                                    
+
                                 </td>
                             </tr>
                             </tbody>
                         </table>
 
-                        
+
                         <div style={{marginTop: "45px", marginBottom: "20px"}}>
                             <button className="primary-button"
                             onClick={HandleSave}>
@@ -159,8 +158,6 @@ function ComponentCreatorPage() {
             </section>
         )
     }
-
-    
 }
 
 export default ComponentCreatorPage

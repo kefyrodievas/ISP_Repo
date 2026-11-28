@@ -1,6 +1,6 @@
 
-import { gautiDabartinęKainą } from './mockData'
-import { gautiKrepšelį, pašalintiKrepšelį } from './demoCart'
+import { getCurrentPrice } from './mockData'
+import { getCart, removeCart } from './demoCart'
 
 const STORAGE_KEY = 'pcbuilder-demo-orders'
 const API_URL = 'http://localhost:5197/api/orders'
@@ -73,9 +73,7 @@ export function getOrders() {
     orders = []
     saveOrders(orders)
   } else {
-    orders = orders.filter(
-      (order) => order.id !== '0'
-    )
+    orders = orders.filter((order) => order.id !== '0')
 
     let changed = false
 
@@ -106,18 +104,18 @@ export function getOrder(id) {
 }
 
 export function createOrder() {
-  const cart = gautiKrepšelį()
+  const cart = getCart()
 
   if (!cart) return null
 
   const orders = getOrders()
-  const part = cart.dalis
-  const currentPrice = gautiDabartinęKainą(part.id)
+  const part = cart.part
+  const currentPrice = getCurrentPrice(part.id)
 
   if (currentPrice === null) return null
 
-  const productSum = currentPrice * cart.kiekis
-  const discount = Math.max(0, productSum - cart.suma)
+  const productSum = currentPrice * cart.quantity
+  const discount = Math.max(0, productSum - cart.total)
 
   const newOrder = {
     id: String(
@@ -132,8 +130,8 @@ export function createOrder() {
     shipmentCode: null,
     configurations: [],
     parts: [{
-      name: part.pavadinimas,
-      quantity: cart.kiekis,
+      name: part.name,
+      quantity: cart.quantity,
     }],
     productSum,
     discount,
@@ -143,7 +141,7 @@ export function createOrder() {
 
   orders.push(newOrder)
   saveOrders(orders)
-  pašalintiKrepšelį()
+  removeCart()
 
   return newOrder
 }

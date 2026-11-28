@@ -1,4 +1,3 @@
-
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { formatEuro } from '../../data/mockData'
 import { getOrder, cancelOrder } from '../../data/mockOrder'
@@ -12,7 +11,7 @@ function OrderCancelPage() {
     (order?.status === 'Nesumokėtas' || order?.status === 'Sumokėtas') &&
     !order?.deliveryDate
 
-  function handleCancel() {
+  function HandleCancel() {
     const cancelled = cancelOrder(id)
 
     if (cancelled) {
@@ -56,7 +55,7 @@ function OrderCancelPage() {
               <button
                 type="button"
                 className="danger-button"
-                onClick={handleCancel}
+                onClick={HandleCancel}
               >
                 Atšaukti užsakymą
               </button>
