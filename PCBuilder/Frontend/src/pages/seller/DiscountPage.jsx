@@ -1,11 +1,21 @@
 import { useParams } from 'react-router-dom'
 import { useState } from 'react'
-import { kompiuterioDalys } from '../../data/mockData'
-import { kainos } from '../../data/mockData'
+import { computerParts, prices } from '../../data/mockData'
 
 function DiscountPage() {
     const { id } = useParams()
-    const component = kompiuterioDalys.find((component) => component.id.toString() === id)
+    const component = computerParts.find((component) => component.id.toString() === id)
+
+    const [price, setPrice] = useState(
+        prices.findLast((price) => price.partId.toString() === id)?.price ?? 0
+    )
+    const [startDate, setStartDate] = useState('')
+    const [endDate, setEndDate] = useState('')
+
+    function HandleSave() {
+        alert('Akcijos išsaugojimas bus galimas prijungus duomenų bazę.')
+    }
+
     if (!component) {
         return (
             <section className="order-details-page">
@@ -29,39 +39,27 @@ function DiscountPage() {
             </section>
         )
     }
-    else {
-        const [price, setPrice] = useState(kainos.findLast((price) => price.dalisId.toString() === id).kaina);
-        const [dateFrom, setDateFrom] = useState("");
-        const [dateTo, setDateTo] = useState("");
 
-        
-        function HandleSave() {
-            alert('Akcijos išsaugojimas bus galimas prijungus duomenų bazę.')
-        }
-        
-        return (
-            <section className="order-details-page">
-                <div className="page-heading">
-                    <h1>Akcijos taikymas</h1>
-                </div>
+    return (
+        <section className="order-details-page">
+            <div className="page-heading">
+                <h1>Akcijos taikymas</h1>
+            </div>
 
-                <div className="orders-table-container">
-
-                    <div className="order-details-empty">
-
-                        <table className="orders-table">
-                            <tbody>
+            <div className="orders-table-container">
+                <div className="order-details-empty">
+                    <table className="orders-table">
+                        <tbody>
                             <tr>
                                 <td>Procentai</td>
                                 <td>
-                                    <div className="payment-field" style={{width: "50%"}}>
+                                    <div className="payment-field" style={{ width: '50%' }}>
                                         <input
                                             type="number"
                                             value={price}
-                                            onChange={(e) => setPrice(e.target.value)}
+                                            onChange={(event) => setPrice(event.target.value)}
                                         />
                                     </div>
-                                    
                                 </td>
                             </tr>
                             <tr>
@@ -70,9 +68,9 @@ function DiscountPage() {
                                     <div className="payment-field">
                                         <input
                                             type="date"
-                                            value={dateFrom}
-                                            style={{height: "50px", border: "1px solid lightgray", borderRadius: "7px", fontSize: "14px"}}
-                                            onChange={(e) => setDateFrom(e.target.value)}
+                                            value={startDate}
+                                            style={{ height: '50px', border: '1px solid lightgray', borderRadius: '7px', fontSize: '14px' }}
+                                            onChange={(event) => setStartDate(event.target.value)}
                                         />
                                     </div>
                                 </td>
@@ -83,40 +81,35 @@ function DiscountPage() {
                                     <div className="payment-field">
                                         <input
                                             type="date"
-                                            value={dateTo}
-                                            style={{height: "50px", border: "1px solid lightgray", borderRadius: "7px", fontSize: "14px"}}
-                                            onChange={(e) => setDateTo(e.target.value)}
+                                            value={endDate}
+                                            style={{ height: '50px', border: '1px solid lightgray', borderRadius: '7px', fontSize: '14px' }}
+                                            onChange={(event) => setEndDate(event.target.value)}
                                         />
                                     </div>
                                 </td>
                             </tr>
-                            </tbody>
-                        </table>
+                        </tbody>
+                    </table>
 
-                        
-                        <div style={{marginTop: "45px", marginBottom: "20px"}}>
-                            <button className="primary-button"
-                            onClick={HandleSave}>
-                                Išsaugoti
-                            </button>
-                        </div>
+                    <div style={{ marginTop: '45px', marginBottom: '20px' }}>
+                        <button className="primary-button" onClick={HandleSave}>
+                            Išsaugoti
+                        </button>
+                    </div>
 
-                        <div className="order-cancel-actions">
-                            <a href={"/components/" + id} className="secondary-button">
-                                Komponentas
-                            </a>
+                    <div className="order-cancel-actions">
+                        <a href={'/components/' + id} className="secondary-button">
+                            Komponentas
+                        </a>
 
-                            <a href="/" className="secondary-button">
-                                Į pagrindinį puslapį
-                            </a>
-                        </div>
+                        <a href="/" className="secondary-button">
+                            Į pagrindinį puslapį
+                        </a>
                     </div>
                 </div>
-            </section>
-        )
-    }
-
-    
+            </div>
+        </section>
+    )
 }
 
 export default DiscountPage

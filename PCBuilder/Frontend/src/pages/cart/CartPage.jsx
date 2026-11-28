@@ -1,17 +1,16 @@
-
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { formatEuro } from '../../data/mockData'
-import { gautiKrepšelį, pašalintiKrepšelį } from '../../data/demoCart'
+import { getCart, removeCart } from '../../data/demoCart'
 import { createOrder } from '../../data/mockOrder'
 
 function CartPage() {
-  const [cart, setCart] = useState(gautiKrepšelį)
+  const [cart, setCart] = useState(getCart)
   const navigate = useNavigate()
 
   function handleRemove() {
-    pašalintiKrepšelį()
+    removeCart()
     setCart(null)
   }
 
@@ -39,7 +38,7 @@ function CartPage() {
     )
   }
 
-  const { dalis, kiekis, vienetoKaina, suma } = cart
+  const { part, quantity, unitPrice, total } = cart
 
   return (
     <section className="cart-page">
@@ -62,13 +61,13 @@ function CartPage() {
             <tbody>
               <tr>
                 <td>
-                  <Link to={`/catalog/${dalis.id}`} className="cart-product-link">
-                    {dalis.pavadinimas}
+                  <Link to={`/catalog/${part.id}`} className="cart-product-link">
+                    {part.name}
                   </Link>
                 </td>
-                <td>{kiekis} vnt.</td>
-                <td>{formatEuro(vienetoKaina)}</td>
-                <td><strong>{formatEuro(suma)}</strong></td>
+                <td>{quantity} vnt.</td>
+                <td>{formatEuro(unitPrice)}</td>
+                <td><strong>{formatEuro(total)}</strong></td>
                 <td>
                   <button type="button" className="danger-button" onClick={handleRemove}>
                     Pašalinti
@@ -80,10 +79,10 @@ function CartPage() {
         </div>
         <div className="cart-total">
           <span>Iš viso</span>
-          <strong>{formatEuro(suma)}</strong>
+          <strong>{formatEuro(total)}</strong>
         </div>
         <div className="cart-actions">
-          <Link to={`/catalog/${dalis.id}`} className="secondary-button">
+          <Link to={`/catalog/${part.id}`} className="secondary-button">
             Grįžti į prekę
           </Link>
 
