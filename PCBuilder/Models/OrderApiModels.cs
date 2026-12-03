@@ -1,10 +1,20 @@
 namespace PCBuilder.Models;
 
-/// <summary>Data for creating an order from a computer part in the cart.</summary>
+/// <summary>Data for creating an order from the items in the cart.</summary>
 public sealed record CreateOrderRequest
 {
+    [System.ComponentModel.DataAnnotations.MinLength(1)]
+    public required List<CreateOrderItemRequest> Items { get; init; }
+}
+
+public sealed record CreateOrderItemRequest
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.RegularExpression("^(part|configuration)$")]
+    public required string Type { get; init; }
+
     [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
-    public required int PartId { get; init; }
+    public required int Id { get; init; }
 
     [System.ComponentModel.DataAnnotations.Range(1, 100)]
     public required int Quantity { get; init; }
@@ -56,18 +66,19 @@ public sealed record OrderLineResponse(
     decimal ProductSum,
     decimal Discount);
 
-/// <summary>Database-backed item information shown in the shopping cart.</summary>
-public sealed record CartPartResponse(
+/// <summary>Database-backed part or configuration information shown in the cart.</summary>
+public sealed record CartItemResponse(
     int Id,
+    string Type,
     string Name,
     int Quantity,
     decimal UnitPrice,
     decimal DiscountPercent,
     decimal ProductSum,
     decimal Discount,
-    int StockQuantity);
+    int? StockQuantity);
 
-/// <summary>The result of creating an order from the current cart item.</summary>
+/// <summary>The result of creating an order from the current cart.</summary>
 public sealed record CreateOrderResult(OrderResponse? Order, CreateOrderFailure? Failure);
 
 /// <summary>Reason an order could not be created.</summary>
@@ -75,7 +86,8 @@ public enum CreateOrderFailure
 {
     PartNotFound,
     PartHasNoPrice,
-    InsufficientStock
+    InsufficientStock,
+    ConfigurationNotFound
 }
 
 /// <summary>The result of changing an order's state.</summary>

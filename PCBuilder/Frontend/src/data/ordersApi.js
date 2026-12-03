@@ -18,6 +18,9 @@ function getUserErrorMessage(path, status, method) {
   if (path.startsWith('/parts/')) {
     return 'Prekės informacijos rasti nepavyko. Bandykite dar kartą.'
   }
+  if (path.startsWith('/configurations/')) {
+    return 'Komplektacijos informacijos rasti nepavyko. Bandykite dar kartą.'
+  }
   if (method === 'POST' && path === '') {
     return 'Užsakymo sukurti nepavyko. Patikrinkite prekės prieinamumą ir bandykite dar kartą.'
   }
@@ -37,7 +40,7 @@ async function request(path, options = {}) {
       throw error
     }
 
-    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.')
+    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
   }
 
   if (!response.ok) {
@@ -51,8 +54,8 @@ async function request(path, options = {}) {
   if ((response.headers.get('content-type') || '').includes('json')) {
     try {
       return await response.json()
-    } catch {
-      throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.')
+    } catch (error) {
+      throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
     }
   }
 
@@ -72,11 +75,16 @@ export function getCartPart(partId, quantity, signal) {
   return request(`/parts/${encodeURIComponent(partId)}?${query}`, { signal })
 }
 
-export function createOrder(partId, quantity) {
+export function getCartConfiguration(configurationId, quantity, signal) {
+  const query = new URLSearchParams({ quantity: String(quantity) })
+  return request(`/configurations/${encodeURIComponent(configurationId)}?${query}`, { signal })
+}
+
+export function createOrder(items) {
   return request('', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ partId, quantity }),
+    body: JSON.stringify({ items }),
   }).then((order) => {
     if (!order?.id) {
       throw new Error('Užsakymo sukurti nepavyko. Bandykite dar kartą.')

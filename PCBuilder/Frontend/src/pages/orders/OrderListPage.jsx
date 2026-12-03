@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatOrderDate, getOrders } from '../../data/ordersApi'
 import { formatEuro } from '../../utils/formatCurrency'
-import { filterAndSortOrders, parsePrice, validateOrderFilters } from './ordersFiltering'
+import { filterAndSortOrders, validateOrderFilters } from './ordersFiltering'
 
 const emptyFilters = { dateFrom: '', dateTo: '', status: '', minPrice: '', maxPrice: '' }
 

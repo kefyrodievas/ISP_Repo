@@ -1,59 +1,60 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { formatEuro } from '../../utils/formatCurrency'
-import { getCart, removeCart } from '../../data/demoCart'
-import { createOrder, getCartPart } from '../../data/ordersApi'
+import { getCart, removeCartItem, removeCart } from '../../data/cartStorage'
+import { createOrder, getCartPart, getCartConfiguration } from '../../data/ordersApi'
 import { useAuth } from '../../auth/useAuth'
+
+function itemKey(item) {
+  return `${item.type}:${item.id}`
+}
 
 function CartPage() {
   const { user, isLoading: isAuthLoading } = useAuth()
   const [cart, setCart] = useState(getCart)
-  const [quote, setQuote] = useState(() => ({
-    key: cart ? `${cart.partId}:${cart.quantity}` : null,
-    part: null,
-    error: '',
-    isLoading: Boolean(cart),
-  }))
+  const [quote, setQuote] = useState({ key: '', items: [], error: '', isLoading: false })
   const [isCreatingOrder, setIsCreatingOrder] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
-  const cartKey = cart ? `${cart.partId}:${cart.quantity}` : null
+
+  const cartKey = useMemo(
+    () => cart?.items.map((item) => `${itemKey(item)}:${item.quantity}`).join('|') || '',
+    [cart]
+  )
   const quoteIsCurrent = quote.key === cartKey
-  const cartPart = quoteIsCurrent ? quote.part : null
+  const quotedItems = quoteIsCurrent ? quote.items : []
+  const quoteByKey = new Map(quotedItems.map((item) => [itemKey(item), item]))
   const isLoading = Boolean(cart) && (!quoteIsCurrent || quote.isLoading)
   const quoteError = quoteIsCurrent ? quote.error : ''
+  const total = quotedItems.reduce((sum, item) => sum + item.productSum - item.discount, 0)
+  const hasInsufficientStock = quotedItems.some(
+    (item) => item.stockQuantity !== null && item.quantity > item.stockQuantity
+  )
 
   useEffect(() => {
-    if (!cart) {
+    if (!cart || cart.items.length === 0) {
       return undefined
     }
 
     const controller = new AbortController()
-    getCartPart(cart.partId, cart.quantity, controller.signal)
-      .then((part) => setQuote({
-        key: `${cart.partId}:${cart.quantity}`,
-        part,
-        error: '',
-        isLoading: false,
-      }))
+    Promise.all(cart.items.map((item) => {
+      const getItem = item.type === 'configuration' ? getCartConfiguration : getCartPart
+      return getItem(item.id, item.quantity, controller.signal)
+    }))
+      .then((items) => setQuote({ key: cartKey, items, error: '', isLoading: false }))
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') {
-          setQuote({
-            key: `${cart.partId}:${cart.quantity}`,
-            part: null,
-            error: requestError.message,
-            isLoading: false,
-          })
+          setQuote({ key: cartKey, items: [], error: requestError.message, isLoading: false })
         }
       })
 
     return () => controller.abort()
-  }, [cart])
+  }, [cart, cartKey])
 
-  function handleRemove() {
-    removeCart()
-    setCart(null)
+  function handleRemove(item) {
+    removeCartItem(item.type, item.id)
+    setCart(getCart())
     setError('')
   }
 
@@ -67,7 +68,7 @@ function CartPage() {
     setError('')
     setIsCreatingOrder(true)
     try {
-      const order = await createOrder(cart.partId, cart.quantity)
+      const order = await createOrder(cart.items)
       removeCart()
       setCart(null)
       navigate(`/orders/${order.id}`)
@@ -83,23 +84,20 @@ function CartPage() {
       <section className="cart-page">
         <div className="page-heading">
           <h1>Krepšelis</h1>
-          <p>Čia matysite savo pasirinktą prekę.</p>
+          <p>Čia matysite pasirinktas prekes.</p>
         </div>
         <div className="cart-panel">
-          <p>Krepšelis tuščias. Pasirinkite prekę kataloge.</p>
+          <p>Krepšelis tuščias. Pasirinkite prekę kataloge arba komplektacijų sąraše.</p>
         </div>
       </section>
     )
   }
 
-  const quantity = cart.quantity
-  const total = cartPart ? cartPart.productSum - cartPart.discount : 0
-
   return (
     <section className="cart-page">
       <div className="page-heading">
         <h1>Krepšelis</h1>
-        <p>Peržiūrėkite pasirinktą kompiuterio dalį ir kiekį.</p>
+        <p>Peržiūrėkite pasirinktas prekes ir jų kiekius.</p>
       </div>
       <div className="cart-panel">
         {(error || quoteError) && (
@@ -108,11 +106,9 @@ function CartPage() {
         {!isAuthLoading && !user && (
           <p>Norėdami pateikti užsakymą, <Link to="/login">prisijunkite</Link>.</p>
         )}
-        {isLoading && <p role="status">Gaunama prekės informacija...</p>}
-        {cartPart && cartPart.quantity > cartPart.stockQuantity && (
-          <p role="alert" className="catalog-error">
-            Sandėlyje liko tik {cartPart.stockQuantity} vnt.
-          </p>
+        {isLoading && <p role="status">Gaunama prekių informacija...</p>}
+        {hasInsufficientStock && (
+          <p role="alert" className="catalog-error">Nepakanka pasirinktos prekės kiekio sandėlyje.</p>
         )}
         <div className="cart-table-wrapper">
           <table className="cart-table">
@@ -126,42 +122,52 @@ function CartPage() {
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td>
-                  <Link className="cart-product-link" to={`/catalog/${cart.partId}`}>
-                    {cartPart ? cartPart.name : `Prekė #${cart.partId}`}
-                  </Link>
-                </td>
-                <td>{quantity} vnt.</td>
-                <td>
-                  {cartPart && cartPart.discountPercent > 0 ? (
-                    <>
-                      <del>{formatEuro(cartPart.unitPrice)}</del>{' '}
-                      {formatEuro(cartPart.unitPrice * (1 - cartPart.discountPercent / 100))}
-                    </>
-                  ) : cartPart ? formatEuro(cartPart.unitPrice) : '—'}
-                </td>
-                <td><strong>{cartPart ? formatEuro(total) : '—'}</strong></td>
-                <td>
-                  <Link to={`/catalog/${cart.partId}`} className="secondary-button">Peržiūrėti dalį</Link>{' '}
-                  <button type="button" className="danger-button" onClick={handleRemove}>
-                    Pašalinti
-                  </button>
-                </td>
-              </tr>
+              {cart.items.map((item) => {
+                const itemQuote = quoteByKey.get(itemKey(item))
+                const detailPath = item.type === 'configuration'
+                  ? `/configurations/${item.id}/build`
+                  : `/catalog/${item.id}`
+                const itemName = itemQuote?.name || (item.type === 'configuration'
+                  ? `Komplektacija #${item.id}`
+                  : `Prekė #${item.id}`)
+
+                return (
+                  <tr key={itemKey(item)}>
+                    <td><Link className="cart-product-link" to={detailPath}>{itemName}</Link></td>
+                    <td>{item.quantity} vnt.</td>
+                    <td className="cart-row-actions">
+                      {itemQuote && itemQuote.discountPercent > 0 ? (
+                        <>
+                          <del>{formatEuro(itemQuote.unitPrice)}</del>{' '}
+                          {formatEuro(itemQuote.unitPrice * (1 - itemQuote.discountPercent / 100))}
+                        </>
+                      ) : itemQuote ? formatEuro(itemQuote.unitPrice) : '—'}
+                    </td>
+                    <td><strong>{itemQuote ? formatEuro(itemQuote.productSum - itemQuote.discount) : '—'}</strong></td>
+                    <td className="cart-row-actions">
+                      <Link to={detailPath} className="secondary-button">
+                        {item.type === 'configuration' ? 'Peržiūrėti komplektaciją' : 'Peržiūrėti dalį'}
+                      </Link>{' '}
+                      <button type="button" className="danger-button" onClick={() => handleRemove(item)}>
+                        Pašalinti
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
         <div className="cart-total">
           <span>Iš viso</span>
-          <strong>{cartPart ? formatEuro(total) : '—'}</strong>
+          <strong>{quoteIsCurrent && !quoteError ? formatEuro(total) : '—'}</strong>
         </div>
         <div className="cart-actions">
           <button
             type="button"
             className="primary-button"
             onClick={handleCreateOrder}
-            disabled={isAuthLoading || isLoading || isCreatingOrder || !cartPart || cartPart.quantity > cartPart.stockQuantity}
+            disabled={isAuthLoading || isLoading || Boolean(quoteError) || isCreatingOrder || hasInsufficientStock || quotedItems.length !== cart.items.length}
           >
             {isCreatingOrder ? 'Kuriamas užsakymas...' : 'Kurti užsakymą'}
           </button>

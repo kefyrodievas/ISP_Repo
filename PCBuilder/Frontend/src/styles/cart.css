@@ -14,6 +14,7 @@
 .cart-table { width: 100%; border-collapse: collapse; min-width: 520px; text-align: left; }
 .cart-table th { padding: 12px; font-size: 13px; color: #697180; border-bottom: 1px solid #e8ecf2; }
 .cart-table td { padding: 20px 12px; font-size: 14px; color: #465267; border-bottom: 1px solid #e8ecf2; }
+.cart-row-actions { white-space: nowrap; }
 .cart-product-link { color: #3478f6; font-weight: 600; text-decoration: none; }
 .cart-product-link:hover { text-decoration: underline; }
 .cart-total { display: flex; justify-content: flex-end; gap: 24px; align-items: baseline; padding: 24px 12px; color: #465267; }

@@ -13,8 +13,13 @@ public interface IOrdersService
         int orderId,
         CancellationToken cancellationToken);
 
-    Task<CartPartResponse?> GetCartPartAsync(
+    Task<CartItemResponse?> GetCartPartAsync(
         int partId,
+        int quantity,
+        CancellationToken cancellationToken);
+
+    Task<CartItemResponse?> GetCartConfigurationAsync(
+        int configurationId,
         int quantity,
         CancellationToken cancellationToken);
 

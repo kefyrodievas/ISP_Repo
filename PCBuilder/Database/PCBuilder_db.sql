@@ -498,6 +498,8 @@ CREATE TABLE `Uzsakyta_komplektacija` (
   `Kiekis` int NOT NULL,
   `FK_Uzsakymas` int NOT NULL,
   `FK_Komplektacija` int NOT NULL,
+  `Kaina_vnt` double DEFAULT NULL,
+  `Akcija_procentais` double DEFAULT NULL,
   PRIMARY KEY (`Id`),
   KEY `nurodo2` (`FK_Komplektacija`),
   KEY `uzsako2` (`FK_Uzsakymas`),

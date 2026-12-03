@@ -62,9 +62,9 @@ public sealed class OrdersController : ControllerBase
     [HttpGet("parts/{partId:int}")]
     [AllowAnonymous]
     [EndpointSummary("Get the current database price and stock for a cart part")]
-    [ProducesResponseType<CartPartResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<CartItemResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<CartPartResponse>> GetCartPart(
+    public async Task<ActionResult<CartItemResponse>> GetCartPart(
         int partId,
         [FromQuery] int quantity,
         CancellationToken cancellationToken)
@@ -91,8 +91,34 @@ public sealed class OrdersController : ControllerBase
             : Ok(part);
     }
 
+    [HttpGet("configurations/{configurationId:int}")]
+    [AllowAnonymous]
+    [EndpointSummary("Get the current database price for a cart configuration")]
+    [ProducesResponseType<CartItemResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CartItemResponse>> GetCartConfiguration(
+        int configurationId,
+        [FromQuery] int quantity,
+        CancellationToken cancellationToken)
+    {
+        if (quantity is < 1 or > 100)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid quantity",
+                Detail = "Quantity must be between 1 and 100."
+            });
+        }
+
+        var configuration = await _ordersService.GetCartConfigurationAsync(
+            configurationId,
+            quantity,
+            cancellationToken);
+        return configuration is null ? NotFound() : Ok(configuration);
+    }
+
     [HttpPost]
-    [EndpointSummary("Create an unpaid order from a cart part")]
+    [EndpointSummary("Create an unpaid order from the cart items")]
     [ProducesResponseType<OrderResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -129,6 +155,11 @@ public sealed class OrdersController : ControllerBase
             {
                 Title = "Insufficient stock",
                 Detail = "The requested quantity is not available."
+            }),
+            CreateOrderFailure.ConfigurationNotFound => NotFound(new ProblemDetails
+            {
+                Title = "Computer configuration not found",
+                Detail = "The selected configuration does not exist in the database."
             }),
             _ => throw new InvalidOperationException("Order creation failed without a reason.")
         };
