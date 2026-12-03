@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom'
-import { saveCartItem } from '../../data/demoCart'
+import { useRef } from 'react';
+import Popup from 'reactjs-popup';
 
 const builds = [
     {
@@ -32,7 +32,6 @@ const builds = [
 ]
 
 function ConfigurationListPage() {
-    const navigate = useNavigate()
     
     function HandleDelete(id) {
         if (confirm("Ar tikrai norite ištrinti komplektaciją (id " + id + ")?")) {
@@ -61,7 +60,6 @@ function ConfigurationListPage() {
                         <th>Pavadinimas</th>
                         <th>Kompiuterio dalys</th>
                         {/*<th>Kaina</th>*/}
-                        <th></th>
                         <th></th>
                         <th></th>
                     </tr>
@@ -94,15 +92,6 @@ function ConfigurationListPage() {
                             <td>
                                 <button className="danger-button" onClick={() => HandleDelete(build.id)}>Ištrinti</button>
                             </td>
-                        <td>
-                            <button
-                                className="primary-button"
-                                onClick={() => {
-                                    saveCartItem('configuration', Number(build.id))
-                                    navigate('/cart')
-                                }}
-                            >Į krepšelį</button>
-                        </td>
                         </tr>
                     ))}
                     </tbody>

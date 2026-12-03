@@ -187,7 +187,7 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
         }
 
         var creationDate = DateTime.UtcNow;
-        var preparedItems = new List<PreparedOrderItem>(request.Items.Count);
+        var preparedItems = new List<CreateOrderItemRequest>(request.Items.Count);
         decimal productSum = 0;
         decimal discount = 0;
 
@@ -249,7 +249,7 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
             var lineProductSum = unitPrice * item.Quantity;
             productSum += lineProductSum;
             discount += CalculateDiscount(lineProductSum, discountPercent);
-            preparedItems.Add(new PreparedOrderItem(item, unitPrice, discountPercent));
+            preparedItems.Add(item);
         }
 
         await using var orderCommand = new MySqlCommand(
@@ -272,7 +272,7 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
 
         foreach (var preparedItem in preparedItems)
         {
-            if (preparedItem.Request.Type == "part")
+            if (preparedItem.Type == "part")
             {
                 await using var lineCommand = new MySqlCommand(
                     """
@@ -281,9 +281,9 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
                     """,
                     connection,
                     transaction);
-                lineCommand.Parameters.AddWithValue("@quantity", preparedItem.Request.Quantity);
+                lineCommand.Parameters.AddWithValue("@quantity", preparedItem.Quantity);
                 lineCommand.Parameters.AddWithValue("@orderId", orderId);
-                lineCommand.Parameters.AddWithValue("@itemId", preparedItem.Request.Id);
+                lineCommand.Parameters.AddWithValue("@itemId", preparedItem.Id);
                 await lineCommand.ExecuteNonQueryAsync(cancellationToken);
             }
             else
@@ -291,16 +291,14 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
                 await using var lineCommand = new MySqlCommand(
                     """
                     INSERT INTO Uzsakyta_komplektacija
-                        (Kiekis, FK_Uzsakymas, FK_Komplektacija, Kaina_vnt, Akcija_procentais)
-                    VALUES (@quantity, @orderId, @itemId, @unitPrice, @discountPercent)
+                        (Kiekis, FK_Uzsakymas, FK_Komplektacija)
+                    VALUES (@quantity, @orderId, @itemId)
                     """,
                     connection,
                     transaction);
-                lineCommand.Parameters.AddWithValue("@quantity", preparedItem.Request.Quantity);
+                lineCommand.Parameters.AddWithValue("@quantity", preparedItem.Quantity);
                 lineCommand.Parameters.AddWithValue("@orderId", orderId);
-                lineCommand.Parameters.AddWithValue("@itemId", preparedItem.Request.Id);
-                lineCommand.Parameters.AddWithValue("@unitPrice", preparedItem.UnitPrice);
-                lineCommand.Parameters.AddWithValue("@discountPercent", preparedItem.DiscountPercent);
+                lineCommand.Parameters.AddWithValue("@itemId", preparedItem.Id);
                 await lineCommand.ExecuteNonQueryAsync(cancellationToken);
             }
         }
@@ -683,11 +681,10 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
         DateTime creationDate,
         CancellationToken cancellationToken)
     {
-        var seeds = new List<(int Id, string Name, int Quantity, decimal? UnitPrice, decimal? DiscountPercent)>();
+        var seeds = new List<(int Id, int Quantity)>();
         await using (var command = new MySqlCommand(
             """
-            SELECT configuration.Id, configuration.Pavadinimas, line.Kiekis,
-                   line.Kaina_vnt, line.Akcija_procentais
+            SELECT configuration.Id, line.Kiekis
             FROM Uzsakyta_komplektacija line
             JOIN Komplektacija configuration ON configuration.Id = line.FK_Komplektacija
             WHERE line.FK_Uzsakymas = @orderId
@@ -698,33 +695,26 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
-                seeds.Add((
-                    reader.GetInt32(0),
-                    reader.GetString(1),
-                    reader.GetInt32(2),
-                    reader.IsDBNull(3) ? null : ToDecimal(reader.GetValue(3)),
-                    reader.IsDBNull(4) ? null : ToDecimal(reader.GetValue(4))));
+                seeds.Add((reader.GetInt32(0), reader.GetInt32(1)));
             }
         }
 
         var lines = new List<OrderLineResponse>(seeds.Count);
         foreach (var seed in seeds)
         {
-            var pricing = seed.UnitPrice is not null && seed.DiscountPercent is not null
-                ? new ConfigurationPricing(seed.Name, seed.UnitPrice.Value, seed.DiscountPercent.Value)
-                : await ReadConfigurationPricingAsync(
-                    connection,
-                    seed.Id,
-                    creationDate,
-                    transaction: null,
-                    cancellationToken: cancellationToken);
+            var pricing = await ReadConfigurationPricingAsync(
+                connection,
+                seed.Id,
+                creationDate,
+                transaction: null,
+                cancellationToken: cancellationToken);
             var unitPrice = pricing?.UnitPrice ?? 0;
             var discountPercent = pricing?.DiscountPercent ?? 0;
             var productSum = unitPrice * seed.Quantity;
             var lineDiscount = CalculateDiscount(productSum, discountPercent);
             lines.Add(new OrderLineResponse(
                 seed.Id,
-                seed.Name,
+                pricing?.Name ?? $"Komplektacija #{seed.Id}",
                 seed.Quantity,
                 unitPrice,
                 discountPercent,
@@ -923,11 +913,6 @@ public sealed class OrdersService(MySqlDataSource dataSource) : IOrdersService
 
     private static decimal ToDecimal(object value) =>
         Convert.ToDecimal(value, CultureInfo.InvariantCulture);
-
-    private sealed record PreparedOrderItem(
-        CreateOrderItemRequest Request,
-        decimal UnitPrice,
-        decimal DiscountPercent);
 
     private sealed record PartPricing(
         int StockQuantity,
