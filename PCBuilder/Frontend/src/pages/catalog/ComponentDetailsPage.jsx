@@ -12,7 +12,7 @@ import {
   getAccountName,
   getPrototypeReviews,
 } from '../../data/mockData'
-import { saveCart } from '../../data/cartStorage'
+import { saveCart } from '../../data/demoCart'
 
 function ComponentDetailsPage() {
   const { id } = useParams()

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { saveCartItem } from '../../data/cartStorage'
+import { saveCartItem } from '../../data/demoCart'
 
 const builds = [
     {
