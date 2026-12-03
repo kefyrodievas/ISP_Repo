@@ -1,8 +1,40 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth'
 import FormField from '../../components/forms/FormField'
 
 function RegisterPage() {
-  function HandleSubmit(event) {
+  const { register } = useAuth()
+  const navigate = useNavigate()
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  async function HandleSubmit(event) {
     event.preventDefault()
+    setErrorMessage('')
+    const formData = new FormData(event.currentTarget)
+    const password = formData.get('password')
+
+    if (password !== formData.get('confirmPassword')) {
+      setErrorMessage('Slaptažodžiai nesutampa.')
+      return
+    }
+
+    setIsSubmitting(true)
+    try {
+      await register({
+        username: formData.get('username'),
+        firstName: formData.get('firstName'),
+        lastName: formData.get('lastName'),
+        email: formData.get('email'),
+        password,
+      })
+      navigate('/', { replace: true })
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Registracija nepavyko.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -14,16 +46,28 @@ function RegisterPage() {
           Sukurk paskyrą ir naudokis visomis PCBuilder galimybėmis.
         </p>
 
+        {errorMessage && <p role="alert" className="catalog-error">{errorMessage}</p>}
+
+        <FormField
+          id="username"
+          label="Slapyvardis"
+          placeholder="Įveskite slapyvardį"
+          autoComplete="username"
+          minLength={3}
+        />
+
         <FormField
           id="firstName"
           label="Vardas"
           placeholder="Įveskite vardą"
+          autoComplete="given-name"
         />
 
         <FormField
           id="lastName"
           label="Pavardė"
           placeholder="Įveskite pavardę"
+          autoComplete="family-name"
         />
 
         <FormField
@@ -31,6 +75,7 @@ function RegisterPage() {
           label="El. paštas"
           type="email"
           placeholder="vardas@example.com"
+          autoComplete="email"
         />
 
         <FormField
@@ -38,6 +83,8 @@ function RegisterPage() {
           label="Slaptažodis"
           type="password"
           placeholder="Įveskite slaptažodį"
+          autoComplete="new-password"
+          minLength={8}
         />
 
         <FormField
@@ -45,14 +92,16 @@ function RegisterPage() {
           label="Pakartokite slaptažodį"
           type="password"
           placeholder="Pakartokite slaptažodį"
+          autoComplete="new-password"
+          minLength={8}
         />
 
-        <button type="submit" className="register-submit">
-          Registruotis
+        <button type="submit" className="register-submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Registruojama...' : 'Registruotis'}
         </button>
 
         <p className="register-login">
-          Jau turite paskyrą? <a href="/login">Prisijunkite</a>
+          Jau turite paskyrą? <Link to="/login">Prisijunkite</Link>
         </p>
       </form>
     </section>

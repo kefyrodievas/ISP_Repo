@@ -1,0 +1,51 @@
+@baseUrl = http://localhost:5197
+@orderId = 11
+
+### List orders for the configured demo buyer
+GET {{baseUrl}}/api/orders
+
+### Get current database price and stock for part 1
+GET {{baseUrl}}/api/orders/parts/1?quantity=1
+
+### Create an unpaid order from part 1
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "partId": 1,
+  "quantity": 1
+}
+
+### Get order details
+GET {{baseUrl}}/api/orders/{{orderId}}
+
+### Process payment, then create the shipment
+POST {{baseUrl}}/api/orders/{{orderId}}/payment
+Content-Type: application/json
+
+{
+  "country": "Lithuania",
+  "city": "Vilnius",
+  "street": "Test Street",
+  "houseNumber": "1",
+  "apartmentNumber": null,
+  "postalCode": "LT-00000",
+  "bank": "SEB"
+}
+
+### Invalid delivery data is rejected before contacting either mock service
+POST {{baseUrl}}/api/orders/{{orderId}}/payment
+Content-Type: application/json
+
+{
+  "country": "Lithuania",
+  "city": "Vilnius",
+  "street": "Test Street",
+  "houseNumber": "1",
+  "apartmentNumber": null,
+  "postalCode": "invalid",
+  "bank": "SEB"
+}
+
+### Cancel an order
+POST {{baseUrl}}/api/orders/{{orderId}}/cancel

@@ -1,0 +1,53 @@
+@baseUrl = http://localhost:5197
+@accountId = 1
+
+### Register a buyer; registration signs in automatically
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "samplebuyer",
+  "firstName": "Sample",
+  "lastName": "Buyer",
+  "email": "samplebuyer@example.test",
+  "password": "ReplaceThis123!"
+}
+
+### Sign in with email
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "samplebuyer@example.test",
+  "password": "ReplaceThis123!"
+}
+
+### Sign in with username
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "samplebuyer",
+  "password": "ReplaceThis123!"
+}
+
+### Get the signed-in account
+GET {{baseUrl}}/api/auth/me
+
+### Sign out
+POST {{baseUrl}}/api/auth/logout
+
+### List accounts (Administratorius role required)
+GET {{baseUrl}}/api/admin/accounts
+
+### Block an account (Administratorius role required)
+POST {{baseUrl}}/api/admin/accounts/{{accountId}}/block
+Content-Type: application/json
+
+{
+  "reason": "Temporary administrative block",
+  "endDate": null
+}
+
+### Activate an account (Administratorius role required)
+POST {{baseUrl}}/api/admin/accounts/{{accountId}}/activate

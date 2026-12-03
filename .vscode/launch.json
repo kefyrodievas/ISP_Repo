@@ -7,7 +7,7 @@
       "name": "PCBuilder",
       "type": "coreclr",
       "request": "launch",
-      "preLaunchTask": "Run React",
+      "preLaunchTask": "Build PCBuilder and Run React",
       "program": "${workspaceFolder}/PCBuilder/bin/Debug/net10.0/PCBuilder.dll",
       "args": [],
       "cwd": "${workspaceFolder}/PCBuilder",

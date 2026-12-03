@@ -1,4 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { AuthProvider } from './auth/AuthContext.jsx'
+import { ProtectedPage } from './auth/RequireAuth'
 import MainLayout from './layouts/MainLayout'
 import HomePage from './pages/home/HomePage'
 import LoginPage from './pages/auth/LoginPage'
@@ -35,9 +37,18 @@ import './styles/cart.css'
 import './styles/admin.css'
 import './styles/popup.css'
 
+function ProtectedLayoutPage({ children, role }) {
+  return (
+    <MainLayout>
+      <ProtectedPage role={role}>{children}</ProtectedPage>
+    </MainLayout>
+  )
+}
+
 function App() {
   return (
     <BrowserRouter>
+      <AuthProvider>
       <Routes>
         <Route
           path="/"
@@ -69,54 +80,54 @@ function App() {
         <Route
           path="/orders"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pirkėjas">
               <OrderListPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
         <Route
           path="/orders/:id"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pirkėjas">
               <OrderDetailsPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
         <Route
           path="/orders/:id/payment"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pirkėjas">
               <PaymentPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
         <Route
           path="/orders/:id/payment/result"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pirkėjas">
               <PaymentResultPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
         <Route
           path="/orders/:id/cancel"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pirkėjas">
               <OrderCancelPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
         <Route
           path="/cart"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pirkėjas">
               <CartPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
@@ -186,18 +197,18 @@ function App() {
         <Route
           path="/admin/accounts"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Administratorius">
               <AccountStatusPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
         <Route
           path="/admin/reviews"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Administratorius">
               <HideReviewPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
 
@@ -221,36 +232,37 @@ function App() {
         <Route
           path="/components/:id"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pardavėjas">
               <ComponentBuilderPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
         <Route
           path="/components/:id/discount"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pardavėjas">
               <DiscountPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
         <Route
           path="/components"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pardavėjas">
               <ComponentListPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
         <Route
           path="/sales"
           element={
-            <MainLayout>
+            <ProtectedLayoutPage role="Pardavėjas">
               <SalesReportPage />
-            </MainLayout>
+            </ProtectedLayoutPage>
           }
         />
       </Routes>
+      </AuthProvider>
     </BrowserRouter>
   )
 }

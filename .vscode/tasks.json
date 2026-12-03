@@ -61,6 +61,28 @@
           "endsPattern": ".*Local:\\s+http://127\\.0\\.0\\.1:5173/.*"
         }
       }
+    },
+    {
+      "label": "Build PCBuilder",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/PCBuilder/PCBuilder.csproj"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build PCBuilder and Run React",
+      "dependsOn": [
+        "Build PCBuilder",
+        "Run React"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
     }
   ]
 }

@@ -1,7 +1,39 @@
 
+using MySqlConnector;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using PCBuilder.Authentication;
+using PCBuilder.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddHttpClient();
+builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services
+    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Strict;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.EventsType = typeof(ValidateAccountCookieEvents);
+    });
+builder.Services.AddAuthorization();
+
+var connectionString = builder.Configuration.GetConnectionString("PCBuilder")
+    ?? throw new InvalidOperationException(
+        "Configure the ConnectionStrings:PCBuilder connection string.");
+builder.Services.AddSingleton(
+    new MySqlDataSourceBuilder(connectionString).Build());
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IAccountsService, AccountsService>();
+builder.Services.AddScoped<ValidateAccountCookieEvents>();
+builder.Services.AddScoped<IOrdersService, OrdersService>();
 
 builder.Services.AddCors(options =>
 {
@@ -19,6 +51,11 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -28,6 +65,8 @@ if (!app.Environment.IsDevelopment())
 app.UseRouting();
 
 app.UseCors("ReactFrontend");
+
+app.UseAuthentication();
 
 app.UseAuthorization();
 

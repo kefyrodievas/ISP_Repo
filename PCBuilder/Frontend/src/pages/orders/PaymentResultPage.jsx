@@ -1,25 +1,30 @@
 
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import {
-  getOrder,
-  updateOrderStatus,
-} from '../../data/mockOrder'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { useOrder } from '../../hooks/useOrder'
 
 function PaymentResultPage() {
   const { id } = useParams()
-  const [order, setOrder] = useState(() => getOrder(id))
+  const { state } = useLocation()
+  const { order, isLoading, error } = useOrder(id)
 
-  useEffect(() => {
-    if (order && order.status === 'Nesumokėtas') {
-      updateOrderStatus(id, 'Sumokėtas')
-      setOrder(getOrder(id))
-    }
-  }, [id])
+  if (isLoading) {
+    return (
+      <section className="payment-result-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
+        <div className="page-heading">
+          <h1>Apmokėjimo rezultatas</h1>
+          <p>Jūsų užsakymo apmokėjimo informacija.</p>
+        </div>
+        <p role="status">Kraunamas rezultatas...</p>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
+      </section>
+    )
+  }
 
   if (!order) {
     return (
       <section className="payment-result-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
         <div className="page-heading">
           <h1>Apmokėjimo rezultatas</h1>
           <p>Jūsų užsakymo apmokėjimo informacija.</p>
@@ -27,8 +32,9 @@ function PaymentResultPage() {
 
         <div className="payment-result">
           <h2>Užsakymas nerastas</h2>
-          <p>Pasirinktas užsakymas neegzistuoja.</p>
+          <p>{error || 'Pasirinktas užsakymas neegzistuoja.'}</p>
         </div>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -36,6 +42,7 @@ function PaymentResultPage() {
   if (order.status === 'Atšauktas') {
     return (
       <section className="payment-result-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
         <div className="page-heading">
           <h1>Apmokėjimo rezultatas</h1>
           <p>Jūsų užsakymo apmokėjimo informacija.</p>
@@ -45,16 +52,34 @@ function PaymentResultPage() {
           <h2>Užsakymas atšauktas</h2>
           <p>Atšaukto užsakymo apmokėti negalima.</p>
 
-          <Link to={`/orders/${id}`} className="primary-button">
-            Grįžti į užsakymą
-          </Link>
         </div>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
+      </section>
+    )
+  }
+
+  if (order.status !== 'Sumokėtas') {
+    return (
+      <section className="payment-result-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
+        <div className="page-heading">
+          <h1>Apmokėjimo rezultatas</h1>
+          <p>Jūsų užsakymo apmokėjimo informacija.</p>
+        </div>
+
+        <div className="payment-result">
+          <h2>Apmokėjimas neužbaigtas</h2>
+          <p>Užsakymo apmokėjimas nebuvo patvirtintas.</p>
+
+        </div>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
 
   return (
     <section className="payment-result-page">
+      <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       <div className="page-heading">
         <h1>Apmokėjimo rezultatas</h1>
         <p>Jūsų užsakymo apmokėjimo informacija.</p>
@@ -74,10 +99,12 @@ function PaymentResultPage() {
           <strong>Siuntos kodas:</strong> {order.shipmentCode || 'Nesukurta'}
         </p>
 
-        <Link to={`/orders/${id}`} className="primary-button">
-          Grįžti į užsakymą
-        </Link>
+        {state?.shipmentWarning && (
+          <p role="alert" className="catalog-error">{state.shipmentWarning}</p>
+        )}
+
       </div>
+      <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
     </section>
   )
 }

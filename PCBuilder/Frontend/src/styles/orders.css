@@ -205,6 +205,21 @@
   gap: 12px;
 }
 
+.order-back-row {
+  display: flex;
+  margin: 0 0 20px;
+}
+
+.order-item-link {
+  color: #3478f6;
+  text-decoration: none;
+}
+
+.order-item-link:hover,
+.cart-product-link:hover {
+  text-decoration: underline;
+}
+
 /* Payment form */
 
 .payment-form {
