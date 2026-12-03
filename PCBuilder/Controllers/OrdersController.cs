@@ -1,125 +1,285 @@
-
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PCBuilder.Models;
-using System.Collections.Concurrent;
-using System.Net.Http.Json;
-using System.Text.Json;
+using PCBuilder.Services;
 
 namespace PCBuilder.Controllers;
 
 [ApiController]
-[Route("/api/orders")]
-public class OrdersController : ControllerBase
+[Route("api/orders")]
+[Authorize(Roles = "Pirkėjas")]
+public sealed class OrdersController : ControllerBase
 {
     private const string ApiKey = "mock-shipping-secret";
-
-    private static readonly ConcurrentDictionary<string, JsonElement> Orders = new();
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
+    private readonly IOrdersService _ordersService;
     private readonly ILogger<OrdersController> _logger;
 
     public OrdersController(
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
+        IOrdersService ordersService,
         ILogger<OrdersController> logger)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
+        _ordersService = ordersService;
         _logger = logger;
     }
 
-    [HttpPost("sync")]
-    public IActionResult SyncOrders([FromBody] List<JsonElement> orders)
+    [HttpGet]
+    [EndpointSummary("List orders belonging to the signed-in buyer")]
+    [ProducesResponseType<IReadOnlyList<OrderSummaryResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<OrderSummaryResponse>>> GetOrders(
+        CancellationToken cancellationToken)
     {
-        foreach (var order in orders)
+        var orders = await _ordersService.GetOrdersAsync(
+            BuyerAccountId,
+            cancellationToken);
+        return Ok(orders);
+    }
+
+    [HttpGet("{orderId:int}")]
+    [EndpointSummary("Get an order and its stored details")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OrderResponse>> GetOrder(
+        int orderId,
+        CancellationToken cancellationToken)
+    {
+        var order = await _ordersService.GetOrderAsync(
+            BuyerAccountId,
+            orderId,
+            cancellationToken);
+        return order is null ? NotFound() : Ok(order);
+    }
+
+    [HttpGet("parts/{partId:int}")]
+    [AllowAnonymous]
+    [EndpointSummary("Get the current database price and stock for a cart part")]
+    [ProducesResponseType<CartPartResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CartPartResponse>> GetCartPart(
+        int partId,
+        [FromQuery] int quantity,
+        CancellationToken cancellationToken)
+    {
+        if (quantity is < 1 or > 100)
         {
-            if (!order.TryGetProperty("id", out var id))
+            return BadRequest(new ProblemDetails
             {
-                continue;
+                Title = "Invalid quantity",
+                Detail = "Quantity must be between 1 and 100."
+            });
+        }
+
+        var part = await _ordersService.GetCartPartAsync(
+            partId,
+            quantity,
+            cancellationToken);
+        return part is null
+            ? NotFound(new ProblemDetails
+            {
+                Title = "Part or current price not found",
+                Detail = "The selected part must exist and have a price recorded in the database."
+            })
+            : Ok(part);
+    }
+
+    [HttpPost]
+    [EndpointSummary("Create an unpaid order from a cart part")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OrderResponse>> CreateOrder(
+        [FromBody] CreateOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _ordersService.CreateOrderAsync(
+            BuyerAccountId,
+            request,
+            cancellationToken);
+
+        if (result.Order is not null)
+        {
+            return CreatedAtAction(
+                nameof(GetOrder),
+                new { orderId = result.Order.Id },
+                result.Order);
+        }
+
+        return result.Failure switch
+        {
+            CreateOrderFailure.PartNotFound => NotFound(new ProblemDetails
+            {
+                Title = "Computer part not found",
+                Detail = "The selected part does not exist in the database."
+            }),
+            CreateOrderFailure.PartHasNoPrice => Conflict(new ProblemDetails
+            {
+                Title = "Computer part has no price",
+                Detail = "A current price must be recorded before this part can be ordered."
+            }),
+            CreateOrderFailure.InsufficientStock => Conflict(new ProblemDetails
+            {
+                Title = "Insufficient stock",
+                Detail = "The requested quantity is not available."
+            }),
+            _ => throw new InvalidOperationException("Order creation failed without a reason.")
+        };
+    }
+
+    [HttpPost("{orderId:int}/cancel")]
+    [EndpointSummary("Cancel an unpaid or not-yet-delivered order")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelOrder(
+        int orderId,
+        CancellationToken cancellationToken)
+    {
+        var cancellationContext = await _ordersService.GetOrderCancellationContextAsync(
+            BuyerAccountId,
+            orderId,
+            cancellationToken);
+        if (cancellationContext is null)
+        {
+            return NotFound();
+        }
+
+        if ((cancellationContext.Status != "Nesumokėtas" &&
+             cancellationContext.Status != "Sumokėtas") ||
+            cancellationContext.DeliveryDate is not null)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Order cannot be cancelled",
+                Detail = "The order has already been delivered, cancelled, or is not in a cancellable state."
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(cancellationContext.ShipmentCode))
+        {
+            var shippingBaseUrl =
+                _configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
+                "http://localhost:5210";
+            try
+            {
+                using var shippingResponse = await _httpClientFactory.CreateClient().PostAsJsonAsync(
+                    $"{shippingBaseUrl}/api/shipments/cancel",
+                    new CancelShipmentRequest(cancellationContext.ShipmentCode),
+                    cancellationToken);
+                var shipmentCancellation = await shippingResponse.Content
+                    .ReadFromJsonAsync<CancelShipmentResponse>(cancellationToken);
+
+                if (!shippingResponse.IsSuccessStatusCode || shipmentCancellation?.Success != true)
+                {
+                    return Conflict(new ProblemDetails
+                    {
+                        Title = "Shipment cancellation failed",
+                        Detail = shipmentCancellation?.Message ?? "The shipping service could not cancel the shipment."
+                    });
+                }
             }
-
-            string orderId = id.ToString();
-
-            if (!string.IsNullOrWhiteSpace(orderId))
+            catch (Exception exception) when (
+                exception is HttpRequestException or JsonException)
             {
-                Orders[orderId] = order.Clone();
+                _logger.LogError(
+                    exception,
+                    "Could not cancel shipment {ShipmentCode} for order {OrderId}.",
+                    cancellationContext.ShipmentCode,
+                    orderId);
+                return StatusCode(StatusCodes.Status502BadGateway, new ProblemDetails
+                {
+                    Title = "Shipping service unavailable",
+                    Detail = "The order was not cancelled because the shipment could not be cancelled."
+                });
             }
         }
 
-        return Ok(new
+        var result = await _ordersService.CancelOrderAsync(
+            BuyerAccountId,
+            orderId,
+            cancellationToken);
+        return result switch
         {
-            success = true,
-            count = Orders.Count
-        });
+            OrderMutationResult.Success => NoContent(),
+            OrderMutationResult.NotFound => NotFound(),
+            _ => Conflict(new ProblemDetails
+            {
+                Title = "Order cannot be cancelled",
+                Detail = "The order has already been delivered, cancelled, or is not in a cancellable state."
+            })
+        };
     }
 
-    [HttpGet]
-    public IActionResult GetOrders()
-    {
-        return Ok(Orders.Values);
-    }
-
-    [HttpPost("{orderId}/payment")]
+    [HttpPost("{orderId:int}/payment")]
+    [EndpointSummary("Pay an order and request its shipment")]
+    [ProducesResponseType<ProcessPaymentResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProcessPaymentResponse>(StatusCodes.Status402PaymentRequired)]
+    [ProducesResponseType<ProcessPaymentResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProcessPaymentResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProcessPaymentResponse>(StatusCodes.Status502BadGateway)]
     public async Task<IActionResult> ProcessPayment(
-        string orderId,
+        int orderId,
         [FromBody] ProcessPaymentRequest request,
         CancellationToken cancellationToken)
     {
-        if (!Orders.TryGetValue(orderId, out var orderElement))
+        var buyerId = BuyerAccountId;
+        var order = await _ordersService.GetPaymentContextAsync(
+            buyerId,
+            orderId,
+            cancellationToken);
+        if (order is null)
         {
             return NotFound(new ProcessPaymentResponse(
                 false,
-                "Order was not found.",
+                "Užsakymas nerastas.",
                 null,
                 false,
                 false));
         }
 
-        if (!orderElement.TryGetProperty("buyerAccountId", out var buyerAccountId) ||
-            !buyerAccountId.TryGetInt32(out var buyerId) ||
-            buyerId <= 0)
+        if (order.Status != "Nesumokėtas" ||
+            order.ProductSum <= order.Discount ||
+            order.Discount < 0)
         {
             return Conflict(new ProcessPaymentResponse(
                 false,
-                "Order has no valid buyer account reference.",
+                "Šio užsakymo apmokėti negalima.",
                 null,
                 false,
                 false));
         }
 
-        if (!orderElement.TryGetProperty("status", out var orderStatus) ||
-            orderStatus.GetString() != "Nesumokėtas")
+        var addressId = await _ordersService.SaveDeliveryAddressAsync(
+            buyerId,
+            orderId,
+            request,
+            cancellationToken);
+        if (addressId is null)
         {
             return Conflict(new ProcessPaymentResponse(
                 false,
-                "Only unpaid orders can be paid.",
-                null,
-                false,
-                false));
-        }
-
-        if (!orderElement.TryGetProperty("productSum", out var productSumElement) ||
-            !productSumElement.TryGetDecimal(out var productSum) ||
-            !orderElement.TryGetProperty("discount", out var discountElement) ||
-            !discountElement.TryGetDecimal(out var discount) ||
-            productSum <= discount)
-        {
-            return Conflict(new ProcessPaymentResponse(
-                false,
-                "Order total is invalid.",
+                "Užsakymo būsena pasikeitė. Atnaujinkite užsakymą ir bandykite dar kartą.",
                 null,
                 false,
                 false));
         }
 
         var client = _httpClientFactory.CreateClient();
-        string paymentBaseUrl =
+        var paymentBaseUrl =
             _configuration["MockServices:PaymentBaseUrl"]?.TrimEnd('/') ??
             "http://localhost:5220";
-        string shippingBaseUrl =
+        var shippingBaseUrl =
             _configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
             "http://localhost:5210";
-        decimal amount = productSum - discount;
+        var amount = order.ProductSum - order.Discount;
         var deliveryAddress = new DeliveryAddress(
             request.Country,
             request.City,
@@ -134,20 +294,20 @@ public class OrdersController : ControllerBase
             using var paymentResponse = await client.PostAsJsonAsync(
                 $"{paymentBaseUrl}/api/payments",
                 new MockPaymentRequest(
-                    orderId,
+                    orderId.ToString(CultureInfo.InvariantCulture),
                     amount,
                     request.Bank,
-                    request.FirstName,
-                    request.LastName,
-                    request.Email),
+                    order.FirstName,
+                    order.LastName,
+                    order.Email),
                 cancellationToken);
             payment = await paymentResponse.Content
                 .ReadFromJsonAsync<MockPaymentResponse>(cancellationToken);
 
             if (!paymentResponse.IsSuccessStatusCode || payment?.Success != true)
             {
-                string message = payment?.Message ?? "Payment was declined.";
-                int statusCode = paymentResponse.IsSuccessStatusCode
+                var message = payment?.Message ?? "Apmokėjimas atmestas.";
+                var statusCode = paymentResponse.IsSuccessStatusCode
                     ? StatusCodes.Status402PaymentRequired
                     : StatusCodes.Status502BadGateway;
                 return StatusCode(statusCode,
@@ -164,13 +324,17 @@ public class OrdersController : ControllerBase
             return StatusCode(StatusCodes.Status502BadGateway,
                 new ProcessPaymentResponse(
                     false,
-                    "Could not contact the payment service.",
+                    "Nepavyko susisiekti su apmokėjimo sistema.",
                     null,
                     false,
                     false));
         }
 
-        if (!UpdateOrderAfterPayment(orderId, orderElement, request))
+        if (!await _ordersService.MarkPaymentApprovedAsync(
+                buyerId,
+                orderId,
+                request.Bank,
+                cancellationToken))
         {
             _logger.LogError(
                 "Payment succeeded but order {OrderId} could not be updated.",
@@ -178,7 +342,7 @@ public class OrdersController : ControllerBase
             return StatusCode(StatusCodes.Status500InternalServerError,
                 new ProcessPaymentResponse(
                     false,
-                    "Payment was approved, but the order could not be updated.",
+                    "Apmokėjimas patvirtintas, tačiau nepavyko atnaujinti užsakymo.",
                     null,
                     true,
                     false));
@@ -189,7 +353,9 @@ public class OrdersController : ControllerBase
         {
             using var shipmentResponse = await client.PostAsJsonAsync(
                 $"{shippingBaseUrl}/api/shipments",
-                new CreateShipmentRequest(orderId, deliveryAddress),
+                new CreateShipmentRequest(
+                    orderId.ToString(CultureInfo.InvariantCulture),
+                    deliveryAddress),
                 cancellationToken);
             shipment = await shipmentResponse.Content
                 .ReadFromJsonAsync<CreateShipmentResponse>(cancellationToken);
@@ -197,8 +363,8 @@ public class OrdersController : ControllerBase
             if (!shipmentResponse.IsSuccessStatusCode ||
                 shipment is not { Success: true, ShipmentCode: not null })
             {
-                string message = shipment?.Message ??
-                    "Payment succeeded, but the shipment could not be ordered.";
+                var message = shipment?.Message ??
+                    "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.";
                 _logger.LogWarning(
                     "Payment succeeded but shipment ordering failed for order {OrderId}: {Message}",
                     orderId,
@@ -220,20 +386,23 @@ public class OrdersController : ControllerBase
                 orderId);
             return Ok(new ProcessPaymentResponse(
                 true,
-                "Payment succeeded, but the shipment could not be ordered.",
+                "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.",
                 null,
                 true,
                 false));
         }
 
-        if (!UpdateShipmentCode(orderId, shipment.ShipmentCode))
+        if (!await _ordersService.SaveShipmentCodeAsync(
+                orderId,
+                shipment.ShipmentCode,
+                cancellationToken))
         {
             _logger.LogError(
                 "Payment and shipment succeeded, but shipment code for order {OrderId} could not be saved.",
                 orderId);
             return Ok(new ProcessPaymentResponse(
                 true,
-                "Payment succeeded, but the shipment code could not be saved.",
+                "Apmokėjimas pavyko, tačiau nepavyko išsaugoti siuntos kodo.",
                 null,
                 true,
                 false));
@@ -241,146 +410,83 @@ public class OrdersController : ControllerBase
 
         return Ok(new ProcessPaymentResponse(
             true,
-            "Payment and shipment were successful.",
+            "Apmokėjimas ir siuntos užsakymas sėkmingi.",
             shipment.ShipmentCode,
             true,
             true));
     }
 
     [HttpPost("shipping/status")]
-    public IActionResult UpdateShippingStatus(
+    [AllowAnonymous]
+    [EndpointSummary("Apply a shipment status notification")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> UpdateShippingStatus(
         [FromHeader(Name = "X-Api-Key")] string? apiKey,
-        [FromBody] ShippingStatusNotification notification)
+        [FromBody] ShippingStatusNotification notification,
+        CancellationToken cancellationToken)
     {
         if (apiKey != ApiKey)
         {
-            return Unauthorized(new
+            return Unauthorized(new ProblemDetails
             {
-                success = false,
-                message = "Invalid API key."
+                Title = "Invalid API key",
+                Detail = "The shipment notification could not be authenticated."
             });
         }
 
         if (string.IsNullOrWhiteSpace(notification.EventId) ||
             string.IsNullOrWhiteSpace(notification.ShipmentCode))
         {
-            return BadRequest(new
+            return BadRequest(new ProblemDetails
             {
-                success = false,
-                message = "Invalid notification data."
+                Title = "Invalid notification",
+                Detail = "Event ID and shipment code are required."
             });
         }
 
         if (notification.Status != "Delivered" &&
             notification.Status != "Cancelled")
         {
-            return BadRequest(new
+            return BadRequest(new ProblemDetails
             {
-                success = false,
-                message = "Unsupported shipping status."
+                Title = "Unsupported shipment status",
+                Detail = "Only Delivered and Cancelled are supported."
             });
         }
 
-        string? orderId = null;
-        JsonElement orderElement = default;
-
-        foreach (var entry in Orders)
+        var result = await _ordersService.UpdateShippingStatusAsync(
+            notification.ShipmentCode,
+            notification.Status,
+            notification.Timestamp == default
+                ? DateTime.UtcNow
+                : notification.Timestamp.UtcDateTime,
+            cancellationToken);
+        return result switch
         {
-            if (entry.Value.TryGetProperty("shipmentCode", out var code) &&
-                code.ValueKind == JsonValueKind.String &&
-                code.GetString() == notification.ShipmentCode)
+            OrderMutationResult.Success => Ok(new
             {
-                orderId = entry.Key;
-                orderElement = entry.Value;
-                break;
-            }
-        }
-
-        if (orderId == null)
-        {
-            return NotFound(new
+                success = true,
+                shipmentCode = notification.ShipmentCode,
+                status = notification.Status == "Delivered" ? "Pristatytas" : "Atšauktas"
+            }),
+            OrderMutationResult.NotFound => NotFound(new ProblemDetails
             {
-                success = false,
-                message = $"Shipment code '{notification.ShipmentCode}' was not found."
-            });
-        }
-
-        var order = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
-            orderElement.GetRawText()
-        );
-
-        if (order == null)
-        {
-            return BadRequest(new
+                Title = "Shipment not found",
+                Detail = "No order has the supplied shipment code."
+            }),
+            _ => Conflict(new ProblemDetails
             {
-                success = false,
-                message = "Order data is invalid."
-            });
-        }
-
-        string newStatus = notification.Status == "Delivered"
-            ? "Pristatytas"
-            : "Atšauktas";
-
-        order["status"] = JsonSerializer.SerializeToElement(newStatus);
-
-        if (notification.Status == "Delivered")
-        {
-            order["deliveryDate"] = JsonSerializer.SerializeToElement(
-                DateTime.Now.ToString("yyyy-MM-dd")
-            );
-        }
-
-        Orders[orderId] = JsonSerializer.SerializeToElement(order);
-
-        return Ok(new
-        {
-            success = true,
-            message = "Order status updated.",
-            shipmentCode = notification.ShipmentCode,
-            status = newStatus
-        });
+                Title = "Shipment status cannot be changed",
+                Detail = "The order is no longer in a state that accepts shipment updates."
+            })
+        };
     }
 
-    private bool UpdateOrderAfterPayment(
-        string orderId,
-        JsonElement orderElement,
-        ProcessPaymentRequest request)
-    {
-        var updatedOrder = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
-            orderElement.GetRawText());
-        if (updatedOrder == null)
-        {
-            return false;
-        }
-
-        updatedOrder["bank"] = JsonSerializer.SerializeToElement(request.Bank);
-        updatedOrder["addressId"] = JsonSerializer.SerializeToElement(request.AddressId);
-        updatedOrder["paymentDate"] = JsonSerializer.SerializeToElement(
-            DateTimeOffset.UtcNow.ToString("yyyy-MM-dd"));
-        updatedOrder["shipmentCode"] = JsonSerializer.SerializeToElement<string?>(null);
-        updatedOrder["status"] = JsonSerializer.SerializeToElement("Sumokėtas");
-        updatedOrder.Remove("address");
-        Orders[orderId] = JsonSerializer.SerializeToElement(updatedOrder);
-        return true;
-    }
-
-    private bool UpdateShipmentCode(string orderId, string shipmentCode)
-    {
-        if (!Orders.TryGetValue(orderId, out var orderElement))
-        {
-            return false;
-        }
-
-        var updatedOrder = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
-            orderElement.GetRawText());
-        if (updatedOrder == null)
-        {
-            return false;
-        }
-
-        updatedOrder["shipmentCode"] = JsonSerializer.SerializeToElement(shipmentCode);
-        Orders[orderId] = JsonSerializer.SerializeToElement(updatedOrder);
-        return true;
-    }
+    private int BuyerAccountId => int.Parse(
+        User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+        CultureInfo.InvariantCulture);
 }

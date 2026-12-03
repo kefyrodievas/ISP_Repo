@@ -1,5 +1,13 @@
 
-function FormField({ id, label, type = 'text', placeholder, required = true }) {
+function FormField({
+  id,
+  label,
+  type = 'text',
+  placeholder,
+  required = true,
+  autoComplete,
+  minLength,
+}) {
   return (
     <>
       <label htmlFor={id}>{label}</label>
@@ -9,6 +17,8 @@ function FormField({ id, label, type = 'text', placeholder, required = true }) {
         type={type}
         placeholder={placeholder}
         required={required}
+        autoComplete={autoComplete}
+        minLength={minLength}
       />
     </>
   )

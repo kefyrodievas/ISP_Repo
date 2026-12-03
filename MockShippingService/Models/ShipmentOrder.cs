@@ -19,3 +19,9 @@ public sealed record CreateShipmentResponse(
     bool Success,
     string? ShipmentCode,
     string Message);
+
+/// <summary>Request to cancel an existing shipment.</summary>
+public sealed record CancelShipmentRequest(string ShipmentCode);
+
+/// <summary>Result returned after attempting to cancel a shipment.</summary>
+public sealed record CancelShipmentResponse(bool Success, string Message);

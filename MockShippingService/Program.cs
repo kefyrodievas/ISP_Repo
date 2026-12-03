@@ -1,4 +1,5 @@
 
+using System.Collections.Concurrent;
 using MockShippingService.Models;
 using MockShippingService.Services;
 
@@ -62,7 +63,7 @@ while (true)
         EventId = Guid.NewGuid().ToString(),
         ShipmentCode = shipmentCode.Trim(),
         Status = status,
-        Timestamp = DateTime.UtcNow
+        Timestamp = DateTimeOffset.UtcNow
     };
 
     try
@@ -104,9 +105,12 @@ static async Task RunServer(string[] args)
 
     app.MapOpenApi();
 
+    var shipmentStates = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
     app.MapPost("/api/shipments", (CreateShipmentRequest request) =>
     {
         string shipmentCode = $"SHIP-{request.OrderId.PadLeft(6, '0')}";
+        shipmentStates[shipmentCode] = "Active";
 
         return Results.Ok(new CreateShipmentResponse(
             true,
@@ -116,6 +120,52 @@ static async Task RunServer(string[] args)
     .WithName("CreateShipment")
     .WithSummary("Create a shipment for an order")
     .Produces<CreateShipmentResponse>();
+
+    app.MapPost("/api/shipments/cancel", (CancelShipmentRequest request) =>
+    {
+        var shipmentCode = request.ShipmentCode?.Trim();
+        if (string.IsNullOrWhiteSpace(shipmentCode) ||
+            !shipmentCode.StartsWith("SHIP-", StringComparison.OrdinalIgnoreCase) ||
+            shipmentCode.Length <= 5 ||
+            !shipmentCode.AsSpan(5).ToString().All(char.IsDigit))
+        {
+            return Results.NotFound(new CancelShipmentResponse(
+                false,
+                "Shipment not found."));
+        }
+
+        while (true)
+        {
+            if (!shipmentStates.TryGetValue(shipmentCode, out var currentState))
+            {
+                // Accept legacy mock shipments created before this server process started.
+                if (shipmentStates.TryAdd(shipmentCode, "Active"))
+                {
+                    continue;
+                }
+                continue;
+            }
+
+            if (currentState != "Active")
+            {
+                return Results.Conflict(new CancelShipmentResponse(
+                    false,
+                    "Shipment is no longer active."));
+            }
+
+            if (shipmentStates.TryUpdate(shipmentCode, "Cancelled", currentState))
+            {
+                return Results.Ok(new CancelShipmentResponse(
+                    true,
+                    "Shipment cancelled."));
+            }
+        }
+    })
+    .WithName("CancelShipment")
+    .WithSummary("Cancel an existing shipment")
+    .Produces<CancelShipmentResponse>()
+    .Produces<CancelShipmentResponse>(StatusCodes.Status404NotFound)
+    .Produces<CancelShipmentResponse>(StatusCodes.Status409Conflict);
 
     await app.RunAsync();
 }

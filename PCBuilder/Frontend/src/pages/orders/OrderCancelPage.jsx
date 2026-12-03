@@ -1,21 +1,30 @@
-import { useParams, Link, useNavigate } from 'react-router-dom'
-import { formatEuro } from '../../data/mockData'
-import { getOrder, cancelOrder } from '../../data/mockOrder'
+import { useState } from 'react'
+import { Link, useParams, useNavigate } from 'react-router-dom'
+import { formatEuro } from '../../utils/formatCurrency'
+import { cancelOrder, formatOrderDate } from '../../data/ordersApi'
+import { useOrder } from '../../hooks/useOrder'
 
 function OrderCancelPage() {
   const { id } = useParams()
-  const order = getOrder(id)
+  const { order, isLoading, error: loadError } = useOrder(id)
   const navigate = useNavigate()
+  const [isCancelling, setIsCancelling] = useState(false)
+  const [error, setError] = useState('')
 
   const canCancel =
     (order?.status === 'Nesumokėtas' || order?.status === 'Sumokėtas') &&
     !order?.deliveryDate
 
-  function HandleCancel() {
-    const cancelled = cancelOrder(id)
-
-    if (cancelled) {
+  async function HandleCancel() {
+    setError('')
+    setIsCancelling(true)
+    try {
+      await cancelOrder(id)
       navigate(`/orders/${id}`)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setIsCancelling(false)
     }
   }
 
@@ -26,12 +35,14 @@ function OrderCancelPage() {
         <p>Patvirtinkite, ar tikrai norite atšaukti užsakymą.</p>
       </div>
 
-      {order ? (
+      {isLoading ? (
+        <><p role="status">Kraunamas užsakymas...</p><div className="order-cancel-actions"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div></>
+      ) : order ? (
         <div className="order-cancel-confirmation">
           <h2>Ar tikrai norite atšaukti užsakymą?</h2>
 
           <p>
-            <strong>Sukūrimo data:</strong> {order.creationDate}
+            <strong>Sukūrimo data:</strong> {formatOrderDate(order.creationDate)}
           </p>
 
           <p>
@@ -45,29 +56,31 @@ function OrderCancelPage() {
           <p>
             Atšaukus užsakymą, jo būsena bus pakeista į „Atšauktas“.
           </p>
+          {(error || loadError) && (
+            <p role="alert" className="catalog-error">{error || loadError}</p>
+          )}
 
           {canCancel ? (
             <div className="order-cancel-actions">
-              <Link to={`/orders/${order.id}`} className="secondary-button">
-                Grįžti į užsakymą
-              </Link>
-
+              <Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link>
               <button
                 type="button"
                 className="danger-button"
                 onClick={HandleCancel}
+                disabled={isCancelling}
               >
-                Atšaukti užsakymą
+                {isCancelling ? 'Atšaukiama...' : 'Atšaukti užsakymą'}
               </button>
             </div>
           ) : (
-            <p>Šio užsakymo atšaukti nebegalima.</p>
+            <><p>Šio užsakymo atšaukti nebegalima.</p><div className="order-cancel-actions"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div></>
           )}
         </div>
       ) : (
         <div className="order-cancel-confirmation">
           <h2>Užsakymas nerastas</h2>
-          <p>Pasirinktas užsakymas neegzistuoja.</p>
+          <p>{loadError || 'Pasirinktas užsakymas neegzistuoja.'}</p>
+          <div className="order-cancel-actions"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
         </div>
       )}
     </section>

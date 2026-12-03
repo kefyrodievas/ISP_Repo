@@ -1,0 +1,108 @@
+namespace PCBuilder.Models;
+
+/// <summary>Data for creating an order from a computer part in the cart.</summary>
+public sealed record CreateOrderRequest
+{
+    [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
+    public required int PartId { get; init; }
+
+    [System.ComponentModel.DataAnnotations.Range(1, 100)]
+    public required int Quantity { get; init; }
+}
+
+/// <summary>Summary information for an order in the buyer's order list.</summary>
+public sealed record OrderSummaryResponse(
+    int Id,
+    DateTimeOffset CreationDate,
+    DateTimeOffset? PaymentDate,
+    DateTimeOffset? DeliveryDate,
+    string Status,
+    decimal ProductSum,
+    decimal Discount,
+    string? Bank,
+    string? ShipmentCode);
+
+/// <summary>Full order details, including its address and ordered items.</summary>
+public sealed record OrderResponse(
+    int Id,
+    DateTimeOffset CreationDate,
+    DateTimeOffset? PaymentDate,
+    DateTimeOffset? DeliveryDate,
+    string Status,
+    decimal ProductSum,
+    decimal Discount,
+    string? Bank,
+    string? ShipmentCode,
+    OrderAddressResponse? Address,
+    IReadOnlyList<OrderLineResponse> Parts,
+    IReadOnlyList<OrderLineResponse> Configurations);
+
+/// <summary>A delivery address attached to an order.</summary>
+public sealed record OrderAddressResponse(
+    string Country,
+    string City,
+    string Street,
+    string? HouseNumber,
+    string? ApartmentNumber,
+    string PostalCode);
+
+/// <summary>A part or configuration and its quantity in an order.</summary>
+public sealed record OrderLineResponse(
+    int Id,
+    string Name,
+    int Quantity,
+    decimal UnitPrice,
+    decimal DiscountPercent,
+    decimal ProductSum,
+    decimal Discount);
+
+/// <summary>Database-backed item information shown in the shopping cart.</summary>
+public sealed record CartPartResponse(
+    int Id,
+    string Name,
+    int Quantity,
+    decimal UnitPrice,
+    decimal DiscountPercent,
+    decimal ProductSum,
+    decimal Discount,
+    int StockQuantity);
+
+/// <summary>The result of creating an order from the current cart item.</summary>
+public sealed record CreateOrderResult(OrderResponse? Order, CreateOrderFailure? Failure);
+
+/// <summary>Reason an order could not be created.</summary>
+public enum CreateOrderFailure
+{
+    PartNotFound,
+    PartHasNoPrice,
+    InsufficientStock
+}
+
+/// <summary>The result of changing an order's state.</summary>
+public enum OrderMutationResult
+{
+    Success,
+    NotFound,
+    InvalidState
+}
+
+/// <summary>Order and buyer details needed to start payment.</summary>
+public sealed record PaymentOrderContext(
+    string Status,
+    decimal ProductSum,
+    decimal Discount,
+    string FirstName,
+    string LastName,
+    string Email);
+
+/// <summary>Order state and shipment identifier needed before cancellation.</summary>
+public sealed record OrderCancellationContext(
+    string Status,
+    string? ShipmentCode,
+    DateTimeOffset? DeliveryDate);
+
+/// <summary>Request sent to the shipping service to cancel an existing shipment.</summary>
+public sealed record CancelShipmentRequest(string ShipmentCode);
+
+/// <summary>Shipping service response for a shipment cancellation.</summary>
+public sealed record CancelShipmentResponse(bool Success, string Message);

@@ -1,26 +1,28 @@
-import { useMemo, useState } from 'react'
-import { accounts, blocks, getRoleLabel } from '../../data/mockData'
-
-function createAccount(account) {
-  const block = blocks.find((item) => item.accountId === account.id) || null
-  return { ...account, block }
-}
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../../auth/useAuth'
+import { activateAccount, blockAccount, getAccounts } from '../../data/accountsApi'
 
 function getToday() {
   return new Date().toISOString().slice(0, 10)
 }
 
-function BlockModal({ account, onConfirm, onCancel }) {
+function formatDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat('lt-LT').format(date)
+}
+
+function BlockModal({ account, onConfirm, onCancel, isSubmitting }) {
   const [reason, setReason] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [notify, setNotify] = useState(true)
 
   function HandleSubmit(event) {
     event.preventDefault()
     onConfirm({
       reason,
-      endDate: endDate || null,
-      notify,
+      endDate: endDate ? `${endDate}T23:59:59Z` : null,
     })
   }
 
@@ -38,6 +40,7 @@ function BlockModal({ account, onConfirm, onCancel }) {
             <textarea
               id="reason"
               rows={3}
+              maxLength={200}
               required
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -51,26 +54,18 @@ function BlockModal({ account, onConfirm, onCancel }) {
             <input
               id="endDate"
               type="date"
+              min={getToday()}
               value={endDate}
               onChange={(event) => setEndDate(event.target.value)}
             />
           </div>
 
-          <label className="modal-checkbox">
-            <input
-              type="checkbox"
-              checked={notify}
-              onChange={(event) => setNotify(event.target.checked)}
-            />
-            Informuoti naudotoją el. paštu
-          </label>
-
           <div className="modal-actions">
             <button type="button" className="secondary-button" onClick={onCancel}>
               Atšaukti
             </button>
-            <button type="submit" className="danger-button">
-              Užblokuoti
+            <button type="submit" className="danger-button" disabled={isSubmitting}>
+              {isSubmitting ? 'Blokuojama...' : 'Užblokuoti'}
             </button>
           </div>
         </form>
@@ -80,67 +75,85 @@ function BlockModal({ account, onConfirm, onCancel }) {
 }
 
 function AccountStatusPage() {
-  const [accountList, setAccountList] = useState(() => accounts.map(createAccount))
+  const { user } = useAuth()
+  const [accountList, setAccountList] = useState([])
   const [search, setSearch] = useState('')
   const [selectedAccount, setSelectedAccount] = useState(null)
   const [message, setMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [reloadVersion, setReloadVersion] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getAccounts(controller.signal)
+      .then(setAccountList)
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setErrorMessage(error instanceof Error ? error.message : 'Paskyrų įkelti nepavyko.')
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [reloadVersion])
 
   const filteredAccounts = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('lt')
-    if (!normalizedSearch) {
-      return accountList
-    }
+    if (!normalizedSearch) return accountList
 
     return accountList.filter((account) => {
       const fullName = `${account.firstName} ${account.lastName}`.toLocaleLowerCase('lt')
-      return fullName.includes(normalizedSearch) || account.email.toLocaleLowerCase('lt').includes(normalizedSearch)
+      return fullName.includes(normalizedSearch) ||
+        account.username.toLocaleLowerCase('lt').includes(normalizedSearch) ||
+        account.email.toLocaleLowerCase('lt').includes(normalizedSearch)
     })
   }, [accountList, search])
 
-  function HandleBlock(accountId, data) {
-    setAccountList((list) =>
-      list.map((account) =>
-        account.id === accountId
-          ? {
-              ...account,
-              isBlocked: true,
-              block: {
-                accountId,
-                startDate: getToday(),
-                endDate: data.endDate,
-                reason: data.reason,
-              },
-            }
-          : account
-      )
-    )
-    setSelectedAccount(null)
-    setMessage('Būsena pakeista')
+  async function HandleBlock(data) {
+    setIsSubmitting(true)
+    setErrorMessage('')
+    try {
+      await blockAccount(selectedAccount.id, data)
+      setSelectedAccount(null)
+      setMessage('Paskyra užblokuota.')
+      setReloadVersion((version) => version + 1)
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Paskyros užblokuoti nepavyko.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
-  function HandleActivate(accountId) {
-    setAccountList((list) =>
-      list.map((account) =>
-        account.id === accountId ? { ...account, isBlocked: false, block: null } : account
-      )
-    )
-    setMessage('Būsena pakeista')
+  async function HandleActivate(accountId) {
+    setErrorMessage('')
+    try {
+      await activateAccount(accountId)
+      setMessage('Paskyra aktyvuota.')
+      setReloadVersion((version) => version + 1)
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Paskyros aktyvuoti nepavyko.')
+    }
   }
 
   return (
     <section className="admin-page">
       <div className="page-heading">
         <h1>Paskyros</h1>
-        <p>Peržiūrėkite naudotojų paskyras ir keiskite jų būseną.</p>
+        <p>Peržiūrėkite duomenų bazės paskyras ir keiskite jų būseną.</p>
       </div>
 
       {message && <div className="admin-success-banner">{message}</div>}
+      {errorMessage && <p role="alert" className="catalog-error">{errorMessage}</p>}
 
       <div className="admin-toolbar">
         <input
           type="text"
           className="admin-search"
-          placeholder="Paieška pagal vardą arba el. paštą"
+          placeholder="Paieška pagal vardą, slapyvardį arba el. paštą"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -159,24 +172,31 @@ function AccountStatusPage() {
             </tr>
           </thead>
           <tbody>
-            {filteredAccounts.map((account) => (
+            {isLoading ? (
+              <tr><td colSpan={6} className="admin-table-empty">Kraunamos paskyros...</td></tr>
+            ) : filteredAccounts.map((account) => (
               <tr key={account.id}>
-                <td>
-                  {account.firstName} {account.lastName}
-                </td>
+                <td>{account.firstName} {account.lastName} ({account.username})</td>
                 <td>{account.email}</td>
-                <td>{getRoleLabel(account.role)}</td>
-                <td>{account.registrationDate}</td>
+                <td>{account.role}</td>
+                <td>{formatDate(account.registrationDate)}</td>
                 <td>
                   {account.isBlocked ? (
-                    <span className="status-badge status-badge-blocked">Užblokuota</span>
+                    <span
+                      className="status-badge status-badge-blocked"
+                      title={account.blockReason || ''}
+                    >
+                      Užblokuota
+                    </span>
                   ) : (
                     <span className="status-badge status-badge-active">Aktyvi</span>
                   )}
                 </td>
                 <td>
                   <div className="admin-table-actions">
-                    {account.isBlocked ? (
+                    {account.id === user.id ? (
+                      <span>Jūsų paskyra</span>
+                    ) : account.isBlocked ? (
                       <button
                         type="button"
                         className="admin-table-button"
@@ -198,7 +218,7 @@ function AccountStatusPage() {
               </tr>
             ))}
 
-            {filteredAccounts.length === 0 && (
+            {!isLoading && filteredAccounts.length === 0 && (
               <tr>
                 <td colSpan={6} className="admin-table-empty">
                   Paskyrų pagal pasirinktus kriterijus nerasta.
@@ -212,8 +232,9 @@ function AccountStatusPage() {
       {selectedAccount && (
         <BlockModal
           account={selectedAccount}
-          onConfirm={(data) => HandleBlock(selectedAccount.id, data)}
+          onConfirm={HandleBlock}
           onCancel={() => setSelectedAccount(null)}
+          isSubmitting={isSubmitting}
         />
       )}
     </section>

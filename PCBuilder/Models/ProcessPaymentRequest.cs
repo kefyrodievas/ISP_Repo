@@ -2,41 +2,29 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PCBuilder.Models;
 
-/// <summary>Payment method, buyer contact, and delivery details submitted for an order.</summary>
+/// <summary>Payment method and delivery details submitted for an order.</summary>
 public sealed record ProcessPaymentRequest
 {
-    [Range(1, int.MaxValue)]
-    public required int AddressId { get; init; }
-
-    [Required, StringLength(100)]
+    [Required, StringLength(150)]
     public required string Country { get; init; }
 
-    [Required, StringLength(100)]
+    [Required, StringLength(150)]
     public required string City { get; init; }
 
-    [Required, StringLength(150)]
+    [Required, StringLength(100)]
     public required string Street { get; init; }
 
-    [Required, StringLength(20)]
+    [Required, StringLength(10)]
     public required string HouseNumber { get; init; }
 
-    [StringLength(20)]
+    [StringLength(10)]
     public string? ApartmentNumber { get; init; }
 
     [Required, RegularExpression(@"^(?:LT-)?\d{5}$")]
     public required string PostalCode { get; init; }
 
-    [Required, StringLength(50)]
+    [Required, RegularExpression("^(SEB|Swedbank|Luminor|Artea|Citadele|Urbo bankas)$")]
     public required string Bank { get; init; }
-
-    [Required, StringLength(100)]
-    public required string FirstName { get; init; }
-
-    [Required, StringLength(100)]
-    public required string LastName { get; init; }
-
-    [Required, EmailAddress, StringLength(254)]
-    public required string Email { get; init; }
 }
 
 /// <summary>Result of the payment and shipment ordering process.</summary>

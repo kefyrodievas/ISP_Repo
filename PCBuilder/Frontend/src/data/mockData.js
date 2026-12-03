@@ -461,6 +461,8 @@ export const promotions = [
   },
 ]
 
+import { formatEuro } from '../utils/formatCurrency'
+
 export const accounts = [
   {
     id: 1,
@@ -617,16 +619,7 @@ export function savePrototypeReviews(reviewList) {
   prototypeReviews = reviewList
 }
 
-export function formatEuro(amount) {
-  if (amount === null || amount === undefined) {
-    return null
-  }
-
-  return `${amount.toLocaleString('lt-LT', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} €`
-}
+export { formatEuro }
 
 export function getPriceHistory(partId) {
   return prices

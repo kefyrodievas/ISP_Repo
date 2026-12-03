@@ -1,127 +1,90 @@
+
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { accounts, formatEuro } from '../../data/mockData'
-import {
-  getOrder,
-  updateOrderAddress,
-  updateOrderStatus,
-} from '../../data/mockOrder'
+import { processPayment } from '../../data/ordersApi'
+import { useOrder } from '../../hooks/useOrder'
+import { formatEuro } from '../../utils/formatCurrency'
 
 function PaymentPage() {
   const navigate = useNavigate()
   const { id } = useParams()
   const [paymentError, setPaymentError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const order = getOrder(id)
+  const { order, isLoading, error: loadError } = useOrder(id)
 
   const canPay = order && order.status === 'Nesumokėtas'
 
   async function HandleSubmit(event) {
     event.preventDefault()
     setPaymentError('')
+    if (!event.currentTarget.checkValidity()) {
+      setPaymentError('Patikrinkite, ar užpildėte privalomus laukus ir teisingai nurodėte pašto kodą.')
+      return
+    }
     setIsSubmitting(true)
 
     const formData = new FormData(event.currentTarget)
 
-    const address = {
+    const paymentDetails = {
       country: formData.get('country'),
       city: formData.get('city'),
       street: formData.get('street'),
       houseNumber: formData.get('houseNumber'),
       apartmentNumber: formData.get('apartmentNumber'),
       postalCode: formData.get('postalCode'),
-    }
-    const bank = formData.get('bank')
-    const buyer = accounts.find(
-      (account) => account.id === order.buyerAccountId
-    )
-
-    if (!buyer) {
-      setPaymentError('Nepavyko rasti pirkėjo paskyros duomenų.')
-      setIsSubmitting(false)
-      return
+      bank: formData.get('bank'),
     }
 
     try {
-      const addressId = updateOrderAddress(id, address)
-      const orderWithAddress = getOrder(id)
+      const result = await processPayment(id, paymentDetails)
 
-      if (!addressId || !orderWithAddress) {
-        throw new Error('Nepavyko išsaugoti užsakymo adreso.')
-      }
-
-      const syncResponse = await fetch('/api/orders/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify([orderWithAddress]),
-      })
-
-      if (!syncResponse.ok) {
-        throw new Error('Nepavyko paruošti užsakymo apmokėjimui.')
-      }
-
-      const response = await fetch(`/api/orders/${id}/payment`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          ...address,
-          addressId,
-          bank,
-          firstName: buyer.firstName,
-          lastName: buyer.lastName,
-          email: buyer.email,
-        }),
-      })
-      const result = await response.json()
-
-      if (result.paymentApproved !== true) {
-        setPaymentError(result.message || 'Apmokėjimas nepavyko.')
-        return
-      }
-
-      const statusUpdated = updateOrderStatus(id, 'Sumokėtas', {
-        bank,
-        shipmentCode: result.shipmentCode,
-      })
-
-      if (!statusUpdated) {
-        setPaymentError('Apmokėjimas priimtas, tačiau užsakymo duomenų nepavyko atnaujinti.')
+      if (!result || result.paymentApproved !== true || result.success !== true) {
+        setPaymentError('Mokėjimas nebuvo patvirtintas. Patikrinkite mokėjimo duomenis ir bandykite dar kartą.')
         return
       }
 
       navigate(`/orders/${id}/payment/result`, {
         state: {
-          shipmentWarning: result.shipmentCreated ? '' : result.message,
+          shipmentWarning: result.shipmentCreated
+            ? ''
+            : 'Apmokėjimas sėkmingas, tačiau nepavyko paruošti užsakymo pristatymui. Susisiekite su klientų aptarnavimu.',
         },
       })
     } catch (error) {
       setPaymentError(
         error instanceof Error
           ? error.message
-          : 'Nepavyko susisiekti su apmokėjimo sistema.'
+          : 'Apmokėjimo atlikti nepavyko. Bandykite dar kartą.'
       )
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  if (isLoading) {
+    return (
+      <section className="payment-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
+        <div className="page-heading">
+          <h1>Užsakymo apmokėjimas</h1>
+        </div>
+        <p role="status">Kraunamas užsakymas...</p>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
+      </section>
+    )
+  }
+
   if (!order) {
     return (
       <section className="payment-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
         <div className="page-heading">
           <h1>Užsakymo apmokėjimas</h1>
         </div>
         <div className="payment-order-summary">
-          <p>Užsakymas nerastas arba nebėra pasiekiamas.</p>
-          <Link to="/orders" className="primary-button">
-            Mano užsakymai
-          </Link>
+          <p>{loadError || 'Nepavyko rasti užsakymo. Bandykite dar kartą.'}</p>
         </div>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -129,16 +92,15 @@ function PaymentPage() {
   if (!canPay) {
     return (
       <section className="payment-page">
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
         <div className="page-heading">
           <h1>Užsakymo apmokėjimas</h1>
         </div>
         <div className="payment-order-summary">
           <p>Šio užsakymo apmokėti nebegalima.</p>
           <p>Užsakymo būsena: {order.status}</p>
-          <Link to={`/orders/${order.id}`} className="primary-button">
-            Peržiūrėti užsakymą
-          </Link>
         </div>
+        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -149,13 +111,18 @@ function PaymentPage() {
 
   return (
     <section className="payment-page">
+      <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       <div className="page-heading">
         <h1>Užsakymo apmokėjimas</h1>
         <p>Įveskite pristatymo adresą ir pasirinkite banką.</p>
       </div>
 
-      <form className="payment-form" onSubmit={HandleSubmit}>
-        {paymentError && <p role="alert" className="catalog-error">{paymentError}</p>}
+      <form className="payment-form" onSubmit={HandleSubmit} noValidate>
+        {paymentError && (
+          <p role="alert" className="catalog-error">
+            {paymentError}
+          </p>
+        )}
 
         <div className="payment-section">
           <h2>Pristatymo adresas</h2>
@@ -167,34 +134,71 @@ function PaymentPage() {
           <div className="payment-fields">
             <div className="payment-field">
               <label htmlFor="country">Šalis</label>
-              <input id="country" name="country" type="text" defaultValue="Lietuva" required />
+              <input
+                id="country"
+                name="country"
+                type="text"
+                defaultValue="Lietuva"
+                required
+              />
             </div>
 
             <div className="payment-field">
               <label htmlFor="city">Miestas</label>
-              <input id="city" name="city" type="text" placeholder="Pvz., Vilnius" required />
+              <input
+                id="city"
+                name="city"
+                type="text"
+                placeholder="Pvz., Vilnius"
+                required
+              />
             </div>
 
             <div className="payment-field payment-field-wide">
               <label htmlFor="street">Gatvė</label>
-              <input id="street" name="street" type="text" placeholder="Gatvės pavadinimas" required />
+              <input
+                id="street"
+                name="street"
+                type="text"
+                placeholder="Gatvės pavadinimas"
+                required
+              />
             </div>
 
             <div className="payment-field">
               <label htmlFor="houseNumber">Namo numeris</label>
-              <input id="houseNumber" name="houseNumber" type="text" placeholder="Namo numeris" required />
+              <input
+                id="houseNumber"
+                name="houseNumber"
+                type="text"
+                placeholder="Namo numeris"
+                required
+              />
             </div>
 
             <div className="payment-field">
               <label htmlFor="apartmentNumber">
                 Buto numeris <span>(neprivaloma)</span>
               </label>
-              <input id="apartmentNumber" name="apartmentNumber" type="text" placeholder="Buto numeris" />
+              <input
+                id="apartmentNumber"
+                name="apartmentNumber"
+                type="text"
+                placeholder="Buto numeris"
+              />
             </div>
 
             <div className="payment-field payment-field-wide">
               <label htmlFor="postalCode">Pašto kodas</label>
-              <input id="postalCode" name="postalCode" type="text" placeholder="LT-00000" required />
+              <input
+                id="postalCode"
+                name="postalCode"
+                type="text"
+                placeholder="LT-00000"
+                pattern="^(LT-)?[0-9]{5}$"
+                title="Įveskite 5 skaitmenų pašto kodą, pvz., LT-00000."
+                required
+              />
             </div>
           </div>
         </div>
@@ -223,8 +227,14 @@ function PaymentPage() {
         <div className="payment-order-summary">
           <h2>Užsakymo suma</h2>
 
-          {[...order.configurations, ...order.parts].map((item) => (
-            <div className="payment-summary" key={item.name}>
+          {order.configurations.map((item) => (
+            <div className="payment-summary" key={`configuration-${item.id}`}>
+              <span>{item.name} × {item.quantity}</span>
+            </div>
+          ))}
+
+          {order.parts.map((item) => (
+            <div className="payment-summary" key={`part-${item.id}`}>
               <span>{item.name} × {item.quantity}</span>
             </div>
           ))}
@@ -246,10 +256,7 @@ function PaymentPage() {
         </div>
 
         <div className="payment-actions">
-          <Link to={`/orders/${id}`} className="secondary-button">
-            Grįžti į užsakymą
-          </Link>
-
+          <Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link>
           <button type="submit" className="primary-button" disabled={isSubmitting}>
             {isSubmitting ? 'Apmokama...' : 'Apmokėti užsakymą'}
           </button>
