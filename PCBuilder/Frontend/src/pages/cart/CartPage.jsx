@@ -84,10 +84,11 @@ function CartPage() {
       <section className="cart-page">
         <div className="page-heading">
           <h1>Krepšelis</h1>
-          <p>Čia matysite pasirinktas prekes.</p>
+          <p>Čia matysite savo pasirinktą prekę.</p>
         </div>
         <div className="cart-panel">
-          <p>Krepšelis tuščias. Pasirinkite prekę kataloge arba komplektacijų sąraše.</p>
+          <p>Krepšelis tuščias. Pasirinkite prekę kataloge.</p>
+          <Link to="/catalog" className="primary-button">Į komponentų katalogą</Link>
         </div>
       </section>
     )
