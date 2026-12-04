@@ -276,7 +276,30 @@
   font-style: italic;
 }
 
+/* Loading and error states */
+
+.api-message-text {
+  margin: 0 0 14px;
+}
+
+.catalog-field-error {
+  margin: 0;
+  color: #c73535;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* Component details page */
+
+.component-description {
+  color: #465267;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.component-price-block .discount-badge {
+  position: static;
+}
 
 .component-gallery {
   display: grid;

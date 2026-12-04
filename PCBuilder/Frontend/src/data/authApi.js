@@ -6,6 +6,9 @@ const FIELD_LABELS = {
   lastname: 'Pavardė',
   email: 'El. paštas',
   password: 'Slaptažodis',
+  role: 'Rolė',
+  currentpassword: 'Dabartinis slaptažodis',
+  newpassword: 'Naujas slaptažodis',
 }
 
 const FIELD_HINTS = {
@@ -14,6 +17,9 @@ const FIELD_HINTS = {
   lastname: 'Pavardė privaloma ir negali viršyti 150 simbolių.',
   email: 'Įveskite galiojantį el. pašto adresą (iki 300 simbolių).',
   password: 'Slaptažodis turi būti 8–256 simbolių.',
+  role: 'Pasirinkite rolę: pirkėjas arba pardavėjas.',
+  currentpassword: 'Įveskite dabartinį slaptažodį.',
+  newpassword: 'Naujas slaptažodis turi būti 8–256 simbolių.',
 }
 
 function getValidationMessage(errors) {
@@ -29,6 +35,10 @@ function getValidationMessage(errors) {
 }
 
 function getErrorMessage(response, body, path) {
+  if (path.startsWith('/me') && response.status === 400 && body?.detail) {
+    return body.detail
+  }
+
   if (path === '/login' && (response.status === 400 || response.status === 401)) {
     return 'Neteisingas el. paštas, slapyvardis arba slaptažodis.'
   }
@@ -108,6 +118,22 @@ export function register(account) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(account),
+  })
+}
+
+export function updateProfile(profile) {
+  return request('/me', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  })
+}
+
+export function changePassword(passwords) {
+  return request('/me/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(passwords),
   })
 }
 

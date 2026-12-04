@@ -99,7 +99,7 @@
   background: #2465dc;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1920px) {
   .navbar {
     padding: 18px 5%;
     flex-wrap: wrap;

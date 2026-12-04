@@ -15,4 +15,14 @@ public interface IAuthService
     Task<AuthUserResponse?> GetActiveAccountAsync(
         int accountId,
         CancellationToken cancellationToken);
+
+    Task<RegistrationResult> UpdateProfileAsync(
+        int accountId,
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken);
+
+    Task<PasswordChangeResult> ChangePasswordAsync(
+        int accountId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken);
 }

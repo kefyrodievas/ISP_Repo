@@ -7,7 +7,6 @@ namespace PCBuilder.Services;
 
 public sealed class AuthService(MySqlDataSource dataSource) : IAuthService
 {
-    private const string BuyerRole = "Pirkėjas";
     private readonly PasswordHasher<string> _passwordHasher = new();
 
     public async Task<RegistrationResult> RegisterAsync(
@@ -53,7 +52,7 @@ public sealed class AuthService(MySqlDataSource dataSource) : IAuthService
                  Registracijos_data, Paskutinio_prisijungimo_data)
             VALUES
                 (@username, @firstName, @lastName, @email,
-                 @passwordHash, 'Pirkėjas', 0,
+                 @passwordHash, @role, 0,
                  UTC_TIMESTAMP(), NULL)
             """,
             connection);
@@ -62,6 +61,7 @@ public sealed class AuthService(MySqlDataSource dataSource) : IAuthService
         insertCommand.Parameters.AddWithValue("@lastName", request.LastName.Trim());
         insertCommand.Parameters.AddWithValue("@email", email);
         insertCommand.Parameters.AddWithValue("@passwordHash", passwordHash);
+        insertCommand.Parameters.AddWithValue("@role", request.Role);
         await insertCommand.ExecuteNonQueryAsync(cancellationToken);
 
         var accountId = checked((int)insertCommand.LastInsertedId);
@@ -72,7 +72,7 @@ public sealed class AuthService(MySqlDataSource dataSource) : IAuthService
                 request.FirstName.Trim(),
                 request.LastName.Trim(),
                 email,
-                BuyerRole),
+                request.Role),
             null);
     }
 
@@ -204,5 +204,133 @@ public sealed class AuthService(MySqlDataSource dataSource) : IAuthService
                 reader.GetString(4),
                 reader.GetString(5))
             : null;
+    }
+
+    public async Task<RegistrationResult> UpdateProfileAsync(
+        int accountId,
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var username = request.Username.Trim();
+        var firstName = request.FirstName.Trim();
+        var lastName = request.LastName.Trim();
+        var email = request.Email.Trim();
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        if (await IsTakenByOtherAsync(connection, "Slapyvardis", username, accountId, cancellationToken))
+        {
+            return new RegistrationResult(null, RegistrationFailure.UsernameTaken);
+        }
+
+        if (await IsTakenByOtherAsync(connection, "El_Pastas", email, accountId, cancellationToken))
+        {
+            return new RegistrationResult(null, RegistrationFailure.EmailTaken);
+        }
+
+        await using (var updateCommand = new MySqlCommand(
+            """
+            UPDATE Paskyra
+            SET Slapyvardis = @username, Vardas = @firstName,
+                Pavarde = @lastName, El_Pastas = @email
+            WHERE Id = @accountId AND Uzblokuota = 0
+            """,
+            connection))
+        {
+            updateCommand.Parameters.AddWithValue("@username", username);
+            updateCommand.Parameters.AddWithValue("@firstName", firstName);
+            updateCommand.Parameters.AddWithValue("@lastName", lastName);
+            updateCommand.Parameters.AddWithValue("@email", email);
+            updateCommand.Parameters.AddWithValue("@accountId", accountId);
+            await updateCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // Affected rows are 0 when nothing changed, so the account is read back instead.
+        return new RegistrationResult(
+            await GetActiveAccountAsync(accountId, cancellationToken),
+            null);
+    }
+
+    public async Task<PasswordChangeResult> ChangePasswordAsync(
+        int accountId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        string? email = null;
+        string? passwordHash = null;
+
+        await using (var selectCommand = new MySqlCommand(
+            """
+            SELECT El_Pastas, Slaptazodzio_hash_kodas
+            FROM Paskyra
+            WHERE Id = @accountId AND Uzblokuota = 0
+            """,
+            connection))
+        {
+            selectCommand.Parameters.AddWithValue("@accountId", accountId);
+            await using var reader = await selectCommand.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                email = reader.GetString(0);
+                passwordHash = reader.GetString(1);
+            }
+        }
+
+        if (email is null || passwordHash is null)
+        {
+            return PasswordChangeResult.NotFound;
+        }
+
+        PasswordVerificationResult verification;
+        try
+        {
+            verification = _passwordHasher.VerifyHashedPassword(
+                email,
+                passwordHash,
+                request.CurrentPassword);
+        }
+        catch (FormatException)
+        {
+            verification = PasswordVerificationResult.Failed;
+        }
+
+        if (verification == PasswordVerificationResult.Failed)
+        {
+            return PasswordChangeResult.WrongPassword;
+        }
+
+        await using var updateCommand = new MySqlCommand(
+            """
+            UPDATE Paskyra
+            SET Slaptazodzio_hash_kodas = @passwordHash
+            WHERE Id = @accountId AND Uzblokuota = 0
+            """,
+            connection);
+        updateCommand.Parameters.AddWithValue(
+            "@passwordHash",
+            _passwordHasher.HashPassword(email, request.NewPassword));
+        updateCommand.Parameters.AddWithValue("@accountId", accountId);
+        await updateCommand.ExecuteNonQueryAsync(cancellationToken);
+
+        return PasswordChangeResult.Success;
+    }
+
+    // Column names are fixed by the callers above, never taken from user input.
+    private static async Task<bool> IsTakenByOtherAsync(
+        MySqlConnection connection,
+        string column,
+        string value,
+        int accountId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new MySqlCommand(
+            $"SELECT COUNT(*) FROM Paskyra WHERE {column} = @value AND Id <> @accountId",
+            connection);
+        command.Parameters.AddWithValue("@value", value);
+        command.Parameters.AddWithValue("@accountId", accountId);
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync(cancellationToken),
+            CultureInfo.InvariantCulture) > 0;
     }
 }

@@ -1,7 +1,9 @@
 
 using MySqlConnector;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
 using PCBuilder.Authentication;
+using PCBuilder.Data;
 using PCBuilder.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -34,6 +36,17 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountsService, AccountsService>();
 builder.Services.AddScoped<ValidateAccountCookieEvents>();
 builder.Services.AddScoped<IOrdersService, OrdersService>();
+
+// EF Core (Pomelo) needs its own data source with these two options;
+// otherwise it picks up the shared one registered above and refuses it.
+var efDataSource = new MySqlDataSourceBuilder(
+    new MySqlConnectionStringBuilder(connectionString)
+    {
+        AllowUserVariables = true,
+        UseAffectedRows = false
+    }.ConnectionString).Build();
+builder.Services.AddDbContext<PcBuilderContext>(options =>
+    options.UseMySql(efDataSource, new MySqlServerVersion(new Version(8, 0, 0))));
 
 builder.Services.AddCors(options =>
 {

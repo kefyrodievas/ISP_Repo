@@ -23,6 +23,7 @@ import ComponentBuilderPage from './pages/seller/ComponentCreatorPage'
 import ComponentListPage from './pages/seller/ComponentListPage'
 import DiscountPage from './pages/seller/DiscountPage'
 import SalesReportPage from './pages/seller/SalesReportPage'
+import ProfilePage from './pages/account/ProfilePage'
 
 
 
@@ -191,6 +192,15 @@ function App() {
             <MainLayout>
               <PriceHistoryPage />
             </MainLayout>
+          }
+        />
+
+        <Route
+          path="/profile"
+          element={
+            <ProtectedLayoutPage>
+              <ProfilePage />
+            </ProtectedLayoutPage>
           }
         />
 

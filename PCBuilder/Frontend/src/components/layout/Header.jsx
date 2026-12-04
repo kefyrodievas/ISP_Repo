@@ -49,9 +49,14 @@ function Header() {
           </Link>
         )}
         {user ? (
-          <button type="button" className="register-button" onClick={HandleLogout}>
-            Atsijungti
-          </button>
+          <>
+            <Link className="login-button" to="/profile" title="Mano profilis">
+              {user.username}
+            </Link>
+            <button type="button" className="register-button" onClick={HandleLogout}>
+              Atsijungti
+            </button>
+          </>
         ) : (
           <>
             <Link className="login-button" to="/login">Prisijungti</Link>

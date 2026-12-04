@@ -7,6 +7,7 @@ function FormField({
   required = true,
   autoComplete,
   minLength,
+  defaultValue,
 }) {
   return (
     <>
@@ -19,6 +20,7 @@ function FormField({
         required={required}
         autoComplete={autoComplete}
         minLength={minLength}
+        defaultValue={defaultValue}
       />
     </>
   )

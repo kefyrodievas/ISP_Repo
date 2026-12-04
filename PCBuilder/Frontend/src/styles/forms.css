@@ -7,6 +7,12 @@
   background: #f6f8fc;
 }
 
+.profile-page {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
 .register-form {
   width: 100%;
   max-width: 440px;
@@ -40,7 +46,8 @@
   font-weight: 600;
 }
 
-.register-form input {
+.register-form input,
+.register-form select {
   width: 100%;
   height: 44px;
   margin-bottom: 19px;
@@ -58,7 +65,8 @@
   color: #a0a8b5;
 }
 
-.register-form input:focus {
+.register-form input:focus,
+.register-form select:focus {
   border-color: #3478f6;
   box-shadow: 0 0 0 3px rgba(52, 120, 246, 0.1);
 }

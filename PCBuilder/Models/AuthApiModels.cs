@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PCBuilder.Models;
 
-/// <summary>Information required to create a buyer account.</summary>
+/// <summary>Information required to create a buyer or seller account.</summary>
 public sealed record RegisterRequest
 {
     [Required, StringLength(200, MinimumLength = 3)]
@@ -19,6 +19,44 @@ public sealed record RegisterRequest
 
     [Required, StringLength(256, MinimumLength = 8)]
     public required string Password { get; init; }
+
+    /// <summary>Pirkėjas or Pardavėjas; administrators are never self-registered.</summary>
+    [Required, AllowedValues("Pirkėjas", "Pardavėjas")]
+    public required string Role { get; init; }
+}
+
+/// <summary>Profile details the signed-in user can change.</summary>
+public sealed record UpdateProfileRequest
+{
+    [Required, StringLength(200, MinimumLength = 3)]
+    public required string Username { get; init; }
+
+    [Required, StringLength(150)]
+    public required string FirstName { get; init; }
+
+    [Required, StringLength(150)]
+    public required string LastName { get; init; }
+
+    [Required, EmailAddress, StringLength(300)]
+    public required string Email { get; init; }
+}
+
+/// <summary>Current password and the new password to set.</summary>
+public sealed record ChangePasswordRequest
+{
+    [Required, StringLength(256)]
+    public required string CurrentPassword { get; init; }
+
+    [Required, StringLength(256, MinimumLength = 8)]
+    public required string NewPassword { get; init; }
+}
+
+/// <summary>Outcome of changing a password.</summary>
+public enum PasswordChangeResult
+{
+    Success,
+    WrongPassword,
+    NotFound
 }
 
 /// <summary>Email address or username and password used to sign in.</summary>

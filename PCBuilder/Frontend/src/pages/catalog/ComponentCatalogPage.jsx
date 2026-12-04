@@ -1,80 +1,66 @@
-import { useMemo, useState } from 'react'
-import {
-  computerParts,
-  formatEuro,
-  getCurrentPrice,
-  getActivePromotion,
-  getImages,
-  getAverageRating,
-} from '../../data/mockData'
-
-const categories = [
-  'CPU',
-  'GPU',
-  'RAM',
-  'Motininė plokštė',
-  'Maitinimo blokas',
-  'Korpusas',
-  'Aušintuvas',
-  'Kaupiklis',
-]
-
-const manufacturers = Array.from(
-  new Set(computerParts.map((component) => component.manufacturer))
-).sort((a, b) => a.localeCompare(b, 'lt'))
+import { useState } from 'react'
+import { useApi } from '../../api/apiClient'
+import { formatEuro, formatNumber, formatStars } from '../../api/format'
+import ApiMessage from '../../components/common/ApiMessage'
 
 const emptyFilters = {
+  phrase: '',
   category: '',
   manufacturer: '',
   minPrice: '',
   maxPrice: '',
+  connector: '',
 }
 
-function RatingStars({ average }) {
-  const fullStars = Math.round(average)
+const PRICE_RANGE_ERROR = 'Neteisingas kainų intervalas'
 
-  return (
-    <>
-      {'★★★★★'.slice(0, fullStars)}
-      {'☆☆☆☆☆'.slice(0, 5 - fullStars)}
-    </>
-  )
+function buildUrl(filters, sorting) {
+  const values = {
+    'frazė': filters.phrase.trim(),
+    kategorija: filters.category,
+    gamintojas: filters.manufacturer,
+    kainaNuo: filters.minPrice,
+    kainaIki: filters.maxPrice,
+    jungtiesTipas: filters.connector,
+    rusiavimas: sorting,
+  }
+  const params = new URLSearchParams(Object.entries(values).filter(([, value]) => value !== ''))
+
+  return `/api/paieska/dalys?${params}`
 }
 
 function ComponentCard({ component }) {
-  const image = getImages(component.id)[0]
-  const price = getCurrentPrice(component.id)
-  const promotion = price !== null ? getActivePromotion(component.id) : null
-  const { average, count } = getAverageRating(component.id)
-  const discountedPrice = promotion ? price * (1 - promotion.percentage / 100) : null
-
   return (
     <a href={`/catalog/${component.id}`} className="catalog-card">
       <div className="catalog-card-image">
-        {image && <img src={image.url} alt={component.name} />}
-        <span className="category-badge">{component.category}</span>
-        {promotion && <span className="discount-badge">-{promotion.percentage}%</span>}
+        {component.nuotrauka && <img src={component.nuotrauka} alt={component.pavadinimas} />}
+        <span className="category-badge">{component.kategorija}</span>
+        {component.akcijosKaina !== null && (
+          <span className="discount-badge">-{formatNumber(component.nuolaida)}%</span>
+        )}
       </div>
 
       <div className="catalog-card-body">
-        <span className="catalog-card-manufacturer">{component.manufacturer}</span>
-        <h3 className="catalog-card-title">{component.name}</h3>
+        <span className="catalog-card-manufacturer">{component.gamintojas}</span>
+        <h3 className="catalog-card-title">{component.pavadinimas}</h3>
 
         <span className="rating-stars">
-          <RatingStars average={average} />
-          <span>{count > 0 ? `(${count})` : '(nėra atsiliepimų)'}</span>
+          {formatStars(component.reitingas)}
+          <span>
+            {component.atsiliepimuKiekis > 0 ? `(${component.atsiliepimuKiekis})` : '(nėra atsiliepimų)'}
+          </span>
         </span>
 
         <div className="catalog-card-price">
-          {price === null ? (
+          {component.kaina === null ? (
             <span className="catalog-price-unavailable">Kaina nenurodyta</span>
-          ) : promotion ? (
+          ) : component.akcijosKaina !== null ? (
             <>
-              <span className="catalog-price-old">{formatEuro(price)}</span>
-              <span className="catalog-price-new">{formatEuro(discountedPrice)}</span>
+              <span className="catalog-price-old">{formatEuro(component.kaina)}</span>
+              <span className="catalog-price-new">{formatEuro(component.akcijosKaina)}</span>
             </>
           ) : (
-            <span className="catalog-price">{formatEuro(price)}</span>
+            <span className="catalog-price">{formatEuro(component.kaina)}</span>
           )}
         </div>
       </div>
@@ -82,83 +68,59 @@ function ComponentCard({ component }) {
   )
 }
 
+function FilterSelect({ id, label, emptyLabel, options, value, onChange }) {
+  return (
+    <div className="catalog-filter-group">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{emptyLabel}</option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 function ComponentCatalogPage() {
   const [filters, setFilters] = useState(emptyFilters)
   const [appliedFilters, setAppliedFilters] = useState(emptyFilters)
-  const [sorting, setSorting] = useState('newest')
-  const [error, setError] = useState('')
+  const [sorting, setSorting] = useState('naujausi')
+  const [formError, setFormError] = useState('')
 
-  function HandleApplyFilters(event) {
+  const options = useApi('/api/paieska/filtrai')
+  const components = useApi(buildUrl(appliedFilters, sorting))
+
+  const priceError =
+    formError || (components.error?.message === PRICE_RANGE_ERROR ? PRICE_RANGE_ERROR : '')
+
+  function updateFilter(name, value) {
+    setFilters((current) => ({ ...current, [name]: value }))
+  }
+
+  function handleSearch(event) {
     event.preventDefault()
 
-    const minPrice = filters.minPrice === '' ? null : Number(filters.minPrice)
-    const maxPrice = filters.maxPrice === '' ? null : Number(filters.maxPrice)
-
-    if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) {
-      setError('Neteisingas kainų intervalas')
+    if (
+      filters.minPrice !== '' &&
+      filters.maxPrice !== '' &&
+      Number(filters.minPrice) > Number(filters.maxPrice)
+    ) {
+      setFormError(PRICE_RANGE_ERROR)
       return
     }
 
-    setError('')
+    setFormError('')
     setAppliedFilters(filters)
   }
 
-  function HandleClearFilters() {
+  function handleClear() {
     setFilters(emptyFilters)
     setAppliedFilters(emptyFilters)
-    setError('')
+    setFormError('')
   }
-
-  const filteredComponents = useMemo(() => {
-    const minPrice = appliedFilters.minPrice === '' ? null : Number(appliedFilters.minPrice)
-    const maxPrice = appliedFilters.maxPrice === '' ? null : Number(appliedFilters.maxPrice)
-
-    const filtered = computerParts.filter((component) => {
-      if (appliedFilters.category && component.category !== appliedFilters.category) {
-        return false
-      }
-
-      if (appliedFilters.manufacturer && component.manufacturer !== appliedFilters.manufacturer) {
-        return false
-      }
-
-      const price = getCurrentPrice(component.id)
-
-      if (minPrice !== null && (price === null || price < minPrice)) {
-        return false
-      }
-
-      if (maxPrice !== null && (price === null || price > maxPrice)) {
-        return false
-      }
-
-      return true
-    })
-
-    const sorted = [...filtered]
-
-    sorted.sort((a, b) => {
-      if (sorting === 'price-asc') {
-        const priceA = getCurrentPrice(a.id) ?? Number.POSITIVE_INFINITY
-        const priceB = getCurrentPrice(b.id) ?? Number.POSITIVE_INFINITY
-        return priceA - priceB
-      }
-
-      if (sorting === 'price-desc') {
-        const priceA = getCurrentPrice(a.id) ?? -1
-        const priceB = getCurrentPrice(b.id) ?? -1
-        return priceB - priceA
-      }
-
-      if (sorting === 'rating') {
-        return getAverageRating(b.id).average - getAverageRating(a.id).average
-      }
-
-      return b.publicationDate.localeCompare(a.publicationDate)
-    })
-
-    return sorted
-  }, [appliedFilters, sorting])
 
   return (
     <section className="catalog-page">
@@ -168,67 +130,78 @@ function ComponentCatalogPage() {
       </div>
 
       <div className="catalog-layout">
-        <form className="catalog-filters" onSubmit={HandleApplyFilters}>
-          <h2>Filtrai</h2>
+        <form className="catalog-filters" onSubmit={handleSearch}>
+          <h2>Paieška ir filtrai</h2>
 
           <div className="catalog-filter-group">
-            <label htmlFor="category">Kategorija</label>
-            <select
-              id="category"
-              value={filters.category}
-              onChange={(event) => setFilters({ ...filters, category: event.target.value })}
-            >
-              <option value="">Visos kategorijos</option>
-              {categories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="phrase">Paieškos frazė</label>
+            <input
+              id="phrase"
+              type="text"
+              placeholder="Pavadinimas, gamintojas, modelis"
+              value={filters.phrase}
+              onChange={(event) => updateFilter('phrase', event.target.value)}
+            />
           </div>
 
-          <div className="catalog-filter-group">
-            <label htmlFor="manufacturer">Gamintojas</label>
-            <select
-              id="manufacturer"
-              value={filters.manufacturer}
-              onChange={(event) => setFilters({ ...filters, manufacturer: event.target.value })}
-            >
-              <option value="">Visi gamintojai</option>
-              {manufacturers.map((manufacturer) => (
-                <option key={manufacturer} value={manufacturer}>
-                  {manufacturer}
-                </option>
-              ))}
-            </select>
-          </div>
+          <FilterSelect
+            id="category"
+            label="Kategorija"
+            emptyLabel="Visos kategorijos"
+            options={options.data?.kategorijos ?? []}
+            value={filters.category}
+            onChange={(value) => updateFilter('category', value)}
+          />
+
+          <FilterSelect
+            id="manufacturer"
+            label="Gamintojas"
+            emptyLabel="Visi gamintojai"
+            options={options.data?.gamintojai ?? []}
+            value={filters.manufacturer}
+            onChange={(value) => updateFilter('manufacturer', value)}
+          />
 
           <div className="catalog-filter-group">
-            <label>Kaina (€)</label>
+            <label htmlFor="min-price">Kaina (€)</label>
             <div className="catalog-price-range">
               <input
+                id="min-price"
                 type="number"
                 min="0"
+                step="any"
                 placeholder="Nuo"
                 value={filters.minPrice}
-                onChange={(event) => setFilters({ ...filters, minPrice: event.target.value })}
+                onChange={(event) => updateFilter('minPrice', event.target.value)}
               />
               <span>–</span>
               <input
                 type="number"
                 min="0"
+                step="any"
+                aria-label="Kaina iki"
                 placeholder="Iki"
                 value={filters.maxPrice}
-                onChange={(event) => setFilters({ ...filters, maxPrice: event.target.value })}
+                onChange={(event) => updateFilter('maxPrice', event.target.value)}
               />
             </div>
+            {priceError && <p className="catalog-field-error" role="alert">{priceError}</p>}
           </div>
+
+          <FilterSelect
+            id="connector"
+            label="Jungties tipas"
+            emptyLabel="Visi jungčių tipai"
+            options={options.data?.jungciuTipai ?? []}
+            value={filters.connector}
+            onChange={(value) => updateFilter('connector', value)}
+          />
 
           <div className="catalog-filter-actions">
             <button type="submit" className="primary-button">
-              Taikyti
+              Ieškoti
             </button>
-            <button type="button" className="secondary-button" onClick={HandleClearFilters}>
+            <button type="button" className="secondary-button" onClick={handleClear}>
               Išvalyti
             </button>
           </div>
@@ -236,30 +209,34 @@ function ComponentCatalogPage() {
 
         <div>
           <div className="catalog-toolbar">
-            <span className="catalog-results-count">Rasta dalių: {filteredComponents.length}</span>
+            <span className="catalog-results-count">
+              Rasta dalių: {components.data?.length ?? '–'}
+            </span>
 
             <div className="catalog-sort">
               <label htmlFor="sorting">Rūšiuoti</label>
-              <select
-                id="sorting"
-                value={sorting}
-                onChange={(event) => setSorting(event.target.value)}
-              >
-                <option value="newest">Naujausi</option>
-                <option value="price-asc">Kaina didėjančiai</option>
-                <option value="price-desc">Kaina mažėjančiai</option>
-                <option value="rating">Reitingas</option>
+              <select id="sorting" value={sorting} onChange={(event) => setSorting(event.target.value)}>
+                <option value="naujausi">Naujausi</option>
+                <option value="kaina-didejanciai">Kaina didėjančiai</option>
+                <option value="kaina-mazejanciai">Kaina mažėjančiai</option>
+                <option value="reitingas">Reitingas</option>
               </select>
             </div>
           </div>
 
-          {error ? (
-            <div className="catalog-error">{error}</div>
-          ) : filteredComponents.length === 0 ? (
+          {components.loading || components.error ? (
+            <ApiMessage
+              error={components.loading ? null : components.error}
+              onRetry={() => {
+                components.reload()
+                options.reload()
+              }}
+            />
+          ) : components.data.length === 0 ? (
             <div className="catalog-empty">Kompiuterio dalių nėra</div>
           ) : (
             <div className="catalog-grid">
-              {filteredComponents.map((component) => (
+              {components.data.map((component) => (
                 <ComponentCard key={component.id} component={component} />
               ))}
             </div>

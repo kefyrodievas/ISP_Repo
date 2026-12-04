@@ -52,6 +52,14 @@ export function AuthProvider({ children }) {
       setUser(currentUser)
       return currentUser
     },
+    async updateProfile(profile) {
+      const currentUser = await authApi.updateProfile(profile)
+      setUser(currentUser)
+      return currentUser
+    },
+    changePassword(passwords) {
+      return authApi.changePassword(passwords)
+    },
     async logout() {
       await authApi.logout()
       setUser(null)

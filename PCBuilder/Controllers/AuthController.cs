@@ -14,7 +14,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
 {
     [HttpPost("register")]
     [AllowAnonymous]
-    [EndpointSummary("Register a new buyer account")]
+    [EndpointSummary("Register a new buyer or seller account")]
     [ProducesResponseType<AuthUserResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AuthUserResponse>> Register(
@@ -86,6 +86,68 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
 
         var user = await authService.GetActiveAccountAsync(accountId, cancellationToken);
         return user is null ? Unauthorized() : Ok(user);
+    }
+
+    [HttpPut("me")]
+    [Authorize]
+    [EndpointSummary("Update the signed-in account's profile")]
+    [ProducesResponseType<AuthUserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthUserResponse>> UpdateProfile(
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var accountId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await authService.UpdateProfileAsync(accountId, request, cancellationToken);
+        if (result.Failure is not null)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Profilio išsaugoti nepavyko",
+                Detail = result.Failure == RegistrationFailure.UsernameTaken
+                    ? "Šis slapyvardis jau naudojamas."
+                    : "Šis el. paštas jau užregistruotas."
+            });
+        }
+
+        if (result.User is null)
+        {
+            return Unauthorized();
+        }
+
+        // Refresh the cookie so the new username and email are used straight away.
+        await SignInAsync(result.User, cancellationToken);
+        return Ok(result.User);
+    }
+
+    [HttpPut("me/password")]
+    [Authorize]
+    [EndpointSummary("Change the signed-in account's password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ChangePassword(
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var accountId))
+        {
+            return Unauthorized();
+        }
+
+        return await authService.ChangePasswordAsync(accountId, request, cancellationToken) switch
+        {
+            PasswordChangeResult.Success => NoContent(),
+            PasswordChangeResult.WrongPassword => BadRequest(new ProblemDetails
+            {
+                Title = "Slaptažodžio pakeisti nepavyko",
+                Detail = "Dabartinis slaptažodis neteisingas."
+            }),
+            _ => Unauthorized()
+        };
     }
 
     [HttpPost("logout")]

@@ -1,45 +1,73 @@
 import { useState } from 'react'
-import { reviews, computerParts, getAccountName } from '../../data/mockData'
+import { apiPost, apiRequest, useApi } from '../../api/apiClient'
+import { formatDate, formatStars } from '../../api/format'
+import AdminTabs from './AdminTabs'
+import ApiMessage from '../../components/common/ApiMessage'
 
-const HIDDEN_STATUSES = ['Trintas vartotojo', 'Trintas administratoriaus']
-
-function getPartName(partId) {
-  const part = computerParts.find((item) => item.id === partId)
-  return part ? part.name : 'Nežinoma dalis'
+const statusLabels = {
+  Aktyvus: 'Aktyvus',
+  Redaguotas: 'Redaguotas',
+  Trintas_vartotojo: 'Trintas vartotojo',
+  Trintas_administratoriaus: 'Paslėptas administratoriaus',
 }
 
-function HideModal({ review, onConfirm, onCancel }) {
+function isHidden(review) {
+  return review.busena.startsWith('Trintas')
+}
+
+function ReviewModal({ action, review, onDone, onCancel }) {
   const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const isDelete = action === 'delete'
+
+  async function handleConfirm() {
+    setError('')
+    setSaving(true)
+
+    try {
+      const url = `/api/administravimas/atsiliepimai/${review.id}`
+      const result = isDelete
+        ? await apiRequest(url, { method: 'DELETE' })
+        : await apiPost(`${url}/slepti`, { priezastis: reason })
+      onDone(result.pranesimas)
+    } catch (requestError) {
+      setError(requestError.message)
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="modal-overlay">
-      <div className="modal">
-        <h2>Ar tikrai slėpti?</h2>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
+        <h2 id="review-title">{isDelete ? 'Ar tikrai trinti?' : 'Ar tikrai slėpti?'}</h2>
         <p>
-          „{review.text}“ – komentaras bus pažymėtas kaip paslėptas ir nebematomas
-          kitiems naudotojams.
+          „{review.tekstas}“ –{' '}
+          {isDelete
+            ? 'komentaras bus ištrintas visam laikui.'
+            : 'komentaras nebebus matomas kitiems naudotojams.'}
         </p>
 
-        <div className="modal-field">
-          <label htmlFor="hideReason">Priežastis (neprivaloma)</label>
-          <textarea
-            id="hideReason"
-            rows={3}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </div>
+        {!isDelete && (
+          <div className="modal-field">
+            <label htmlFor="hideReason">Priežastis (neprivaloma)</label>
+            <textarea
+              id="hideReason"
+              rows={3}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+        )}
+
+        {error && <p className="modal-error" role="alert">{error}</p>}
 
         <div className="modal-actions">
-          <button type="button" className="secondary-button" onClick={onCancel}>
+          <button type="button" className="secondary-button" onClick={onCancel} disabled={saving}>
             Atšaukti
           </button>
-          <button
-            type="button"
-            className="danger-button"
-            onClick={() => onConfirm(reason)}
-          >
-            Slėpti
+          <button type="button" className="danger-button" onClick={handleConfirm} disabled={saving}>
+            {isDelete ? 'Trinti' : 'Slėpti'}
           </button>
         </div>
       </div>
@@ -47,25 +75,62 @@ function HideModal({ review, onConfirm, onCancel }) {
   )
 }
 
-function HideReviewPage() {
-  const [reviewList, setReviewList] = useState(reviews)
-  const [selectedReview, setSelectedReview] = useState(null)
-  const [message, setMessage] = useState('')
+function ReviewRow({ review, onAction }) {
+  const hidden = isHidden(review)
 
-  function HandleHide(reviewId, reason) {
-    setReviewList((currentReviews) =>
-      currentReviews.map((review) =>
-        review.id === reviewId
-          ? {
-              ...review,
-              status: 'Trintas administratoriaus',
-              administratorReason: reason || null,
-            }
-          : review
-      )
-    )
-    setSelectedReview(null)
-    setMessage('Komentaras paslėptas')
+  return (
+    <div className={`review-row${hidden ? ' is-hidden' : ''}`}>
+      <div className="review-row-header">
+        <span className="review-row-part">{review.dalis}</span>
+
+        <div className="review-row-meta">
+          <span>{review.autorius}</span>
+          <span>{formatStars(review.ivertinimas)}</span>
+          <span>{formatDate(review.paskelbimoData)}</span>
+          <span className={`status-badge ${hidden ? 'status-badge-hidden' : 'status-badge-active'}`}>
+            {statusLabels[review.busena]}
+          </span>
+        </div>
+      </div>
+
+      <p className="review-row-text">{review.tekstas}</p>
+
+      <div className="admin-table-actions">
+        {!hidden && (
+          <button
+            type="button"
+            className="admin-table-button admin-table-button-danger"
+            onClick={() => onAction('hide', review)}
+          >
+            Slėpti
+          </button>
+        )}
+        <button
+          type="button"
+          className="admin-table-button admin-table-button-danger"
+          onClick={() => onAction('delete', review)}
+        >
+          Trinti
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function HideReviewPage() {
+  const [modal, setModal] = useState(null)
+  const [message, setMessage] = useState('')
+  const { data, error, loading, reload } = useApi('/api/administravimas/atsiliepimai')
+
+  function handleAction(action, review) {
+    setMessage('')
+    setModal({ action, review })
+  }
+
+  function handleDone(text) {
+    setModal(null)
+    setMessage(text)
+    reload()
   }
 
   return (
@@ -75,65 +140,28 @@ function HideReviewPage() {
         <p>Peržiūrėkite naudotojų atsiliepimus ir slėpkite netinkamą turinį.</p>
       </div>
 
-      {message && <div className="admin-success-banner">{message}</div>}
+      <AdminTabs active="reviews" />
 
-      <div className="admin-table-container">
-        {reviewList.map((review) => {
-          const isHidden = HIDDEN_STATUSES.includes(review.status)
+      {message && <div className="admin-success-banner" role="status">{message}</div>}
 
-          return (
-            <div
-              key={review.id}
-              className={`review-row${isHidden ? ' is-hidden' : ''}`}
-            >
-              <div className="review-row-header">
-                <span className="review-row-part">{getPartName(review.partId)}</span>
+      {error || !data ? (
+        <ApiMessage error={loading ? null : error} onRetry={reload} />
+      ) : (
+        <div className="admin-table-container">
+          {data.map((review) => (
+            <ReviewRow key={review.id} review={review} onAction={handleAction} />
+          ))}
 
-                <div className="review-row-meta">
-                  <span>{getAccountName(review.authorId)}</span>
-                  <span>{'★★★★★'.slice(0, review.rating)}{'☆☆☆☆☆'.slice(0, 5 - review.rating)}</span>
-                  <span>{review.publicationDate}</span>
-                  {isHidden ? (
-                    <span className="status-badge status-badge-hidden">{review.status}</span>
-                  ) : (
-                    <span className="status-badge status-badge-active">{review.status}</span>
-                  )}
-                </div>
-              </div>
+          {data.length === 0 && <div className="admin-table-empty">Atsiliepimų kol kas nėra.</div>}
+        </div>
+      )}
 
-              <p className="review-row-text">{review.text}</p>
-
-              {review.administratorReason && (
-                <p className="review-row-note">
-                  Administratoriaus pastaba: {review.administratorReason}
-                </p>
-              )}
-
-              {!isHidden && (
-                <div className="admin-table-actions">
-                  <button
-                    type="button"
-                    className="admin-table-button admin-table-button-danger"
-                    onClick={() => setSelectedReview(review)}
-                  >
-                    Slėpti
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-
-        {reviewList.length === 0 && (
-          <div className="admin-table-empty">Atsiliepimų kol kas nėra.</div>
-        )}
-      </div>
-
-      {selectedReview && (
-        <HideModal
-          review={selectedReview}
-          onConfirm={(reason) => HandleHide(selectedReview.id, reason)}
-          onCancel={() => setSelectedReview(null)}
+      {modal && (
+        <ReviewModal
+          action={modal.action}
+          review={modal.review}
+          onDone={handleDone}
+          onCancel={() => setModal(null)}
         />
       )}
     </section>
