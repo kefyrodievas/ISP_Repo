@@ -1,4 +1,4 @@
--- Bandomosios paskyros, po vieną kiekvienai rolei. Tik vietiniam naudojimui.
+-- Test accounts, one per role. For local use only.
 --   pirkejas@pcbuilder.lt / Pirkejas123 (Pirkėjas)
 --   pardavejas@pcbuilder.lt / Pardavejas123 (Pardavėjas)
 --   administratorius@pcbuilder.lt / Administratorius123 (Administratorius)

@@ -1,0 +1,229 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using PCBuilder.Data;
+using PCBuilder.Models.Db;
+
+namespace PCBuilder.Controllers.Api;
+
+public record AccountBlockRequest(string? Reason, DateTime? EndDate, bool Notify);
+
+public record AccountActivateRequest(bool Notify);
+
+public record ReviewHideRequest(string? Reason);
+
+[Authorize(Roles = "Administratorius")]
+[Route("/api/administration")]
+public class AdministrationController(
+    PcBuilderContext db,
+    ILogger<AdministrationController> logger) : ApiControllerBase
+{
+    private const int MaxReasonLength = 200;
+
+    [HttpGet("accounts")]
+    public async Task<IActionResult> GetAccounts([FromQuery] string? search)
+    {
+        var query = db.Accounts.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var phrase = search.Trim();
+            query = query.Where(a =>
+                a.Username.Contains(phrase) ||
+                (a.FirstName + " " + a.LastName).Contains(phrase) ||
+                a.Email.Contains(phrase));
+        }
+
+        var now = DateTime.Now;
+
+        var accounts = await query
+            .OrderBy(a => a.Username)
+            .Select(a => new
+            {
+                a.Id,
+                a.Username,
+                a.FirstName,
+                a.LastName,
+                a.Email,
+                a.Role,
+                a.RegisteredAt,
+                a.IsBlocked,
+                BlockedUntil = a.Blocks
+                    .Where(b => a.IsBlocked && b.StartDate <= now && b.EndDate > now)
+                    .Max(b => (DateTime?)b.EndDate)
+            })
+            .ToListAsync();
+
+        return Ok(accounts);
+    }
+
+    [HttpPost("accounts/{id:int}/block")]
+    public async Task<IActionResult> BlockAccount(int id, [FromBody] AccountBlockRequest request)
+    {
+        var reason = request.Reason?.Trim();
+        var now = DateTime.Now;
+
+        if (string.IsNullOrEmpty(reason))
+        {
+            return Error(400, "Nurodykite blokavimo priežastį");
+        }
+
+        if (reason.Length > MaxReasonLength)
+        {
+            return Error(400, $"Priežastis negali būti ilgesnė nei {MaxReasonLength} simbolių");
+        }
+
+        if (request.EndDate == null || request.EndDate <= now)
+        {
+            return Error(400, "Blokavimo pabaigos data turi būti ateityje");
+        }
+
+        var account = await db.Accounts.FindAsync(id);
+
+        if (account == null)
+        {
+            return Error(404, "Paskyra nerasta");
+        }
+
+        if (account.IsBlocked)
+        {
+            return Error(409, "Paskyra jau užblokuota");
+        }
+
+        account.IsBlocked = true;
+        db.AccountBlocks.Add(new AccountBlock
+        {
+            StartDate = now,
+            EndDate = request.EndDate.Value,
+            Reason = reason,
+            AccountId = id
+        });
+        await db.SaveChangesAsync();
+
+        if (request.Notify)
+        {
+            SimulateNotification(account.Email);
+        }
+
+        return Ok(new { message = "Būsena pakeista" });
+    }
+
+    [HttpPost("accounts/{id:int}/activate")]
+    public async Task<IActionResult> ActivateAccount(int id, [FromBody] AccountActivateRequest request)
+    {
+        var account = await db.Accounts.FindAsync(id);
+
+        if (account == null)
+        {
+            return Error(404, "Paskyra nerasta");
+        }
+
+        if (!account.IsBlocked)
+        {
+            return Error(409, "Paskyra jau aktyvi");
+        }
+
+        var now = DateTime.Now;
+        var activeBlocks = await db.AccountBlocks
+            .Where(b => b.AccountId == id && b.EndDate > now)
+            .ToListAsync();
+
+        foreach (var block in activeBlocks)
+        {
+            block.EndDate = now;
+        }
+
+        account.IsBlocked = false;
+        await db.SaveChangesAsync();
+
+        if (request.Notify)
+        {
+            SimulateNotification(account.Email);
+        }
+
+        return Ok(new { message = "Būsena pakeista" });
+    }
+
+    [HttpGet("reviews")]
+    public async Task<IActionResult> GetReviews()
+    {
+        var reviews = await db.Reviews.AsNoTracking()
+            .OrderByDescending(r => r.PublishedAt)
+            .Select(r => new
+            {
+                r.Id,
+                Part = r.ComputerPart.Name,
+                Author = r.Account.Username,
+                r.Rating,
+                r.Text,
+                r.PublishedAt,
+                r.Status
+            })
+            .ToListAsync();
+
+        return Ok(reviews);
+    }
+
+    [HttpPost("reviews/{id:int}/hide")]
+    public async Task<IActionResult> HideReview(int id, [FromBody] ReviewHideRequest request)
+    {
+        var review = await FindReview(id);
+
+        if (review == null)
+        {
+            return Error(404, "Atsiliepimas nerastas");
+        }
+
+        if (review.Status != ReviewStatus.Active && review.Status != ReviewStatus.Edited)
+        {
+            return Error(409, "Atsiliepimas jau paslėptas");
+        }
+
+        review.Status = ReviewStatus.HiddenByAdmin;
+        await RecalculateRating(review);
+        await db.SaveChangesAsync();
+
+        if (!string.IsNullOrWhiteSpace(request.Reason))
+        {
+            SimulateNotification(review.Account.Email);
+        }
+
+        return Ok(new { message = "Komentaras paslėptas" });
+    }
+
+    [HttpDelete("reviews/{id:int}")]
+    public async Task<IActionResult> DeleteReview(int id)
+    {
+        var review = await FindReview(id);
+
+        if (review == null)
+        {
+            return Error(404, "Atsiliepimas nerastas");
+        }
+
+        db.Reviews.Remove(review);
+        await RecalculateRating(review);
+        await db.SaveChangesAsync();
+
+        return Ok(new { message = "Atsiliepimas ištrintas" });
+    }
+
+    private Task<Review?> FindReview(int id) =>
+        db.Reviews
+            .Include(r => r.Account)
+            .Include(r => r.ComputerPart)
+            .FirstOrDefaultAsync(r => r.Id == id);
+
+    private async Task RecalculateRating(Review removed)
+    {
+        var average = await db.Reviews
+            .Where(r => r.ComputerPartId == removed.ComputerPartId && r.Id != removed.Id)
+            .Where(r => r.Status == ReviewStatus.Active || r.Status == ReviewStatus.Edited)
+            .AverageAsync(r => (double?)r.Rating);
+
+        removed.ComputerPart.Rating = (float)(average ?? 0);
+    }
+
+    private void SimulateNotification(string email) =>
+        logger.LogInformation("Notification sent to {Email}", email);
+}

@@ -1,5 +1,5 @@
--- Pavyzdiniai Paieškos ir Administravimo posistemių duomenys. Skirta tuščioms lentelėms.
--- Dalių Id sutampa su Frontend/src/data/mockData.js, kad veiktų krepšelio ir atsiliepimų prototipai.
+-- Sample data for the search and administration subsystems. Meant for empty tables.
+-- Part ids match Frontend/src/data/mockData.js so the cart and review prototypes keep working.
 
 SET NAMES utf8mb4;
 START TRANSACTION;

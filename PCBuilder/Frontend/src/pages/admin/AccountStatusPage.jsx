@@ -23,15 +23,15 @@ function StatusModal({ account, onDone, onCancel }) {
     setSaving(true)
 
     try {
-      const url = `/api/administravimas/paskyros/${account.id}`
-      const result = account.uzblokuota
-        ? await apiPost(`${url}/aktyvuoti`, { informuoti: notify })
-        : await apiPost(`${url}/blokuoti`, {
-            priezastis: reason,
-            pabaigosData: endDate || null,
-            informuoti: notify,
+      const url = `/api/administration/accounts/${account.id}`
+      const result = account.isBlocked
+        ? await apiPost(`${url}/activate`, { notify })
+        : await apiPost(`${url}/block`, {
+            reason,
+            endDate: endDate || null,
+            notify,
           })
-      onDone(result.pranesimas)
+      onDone(result.message)
     } catch (requestError) {
       setError(requestError.message)
       setSaving(false)
@@ -41,13 +41,13 @@ function StatusModal({ account, onDone, onCancel }) {
   return (
     <div className="modal-overlay">
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="status-title">
-        <h2 id="status-title">{account.uzblokuota ? 'Aktyvuoti paskyrą?' : 'Užblokuoti paskyrą'}</h2>
+        <h2 id="status-title">{account.isBlocked ? 'Aktyvuoti paskyrą?' : 'Užblokuoti paskyrą'}</h2>
         <p>
-          {account.slapyvardis} – {account.vardas} {account.pavarde} ({account.elPastas})
+          {account.username} – {account.firstName} {account.lastName} ({account.email})
         </p>
 
         <form onSubmit={handleSubmit}>
-          {!account.uzblokuota && (
+          {!account.isBlocked && (
             <>
               <div className="modal-field">
                 <label htmlFor="reason">Priežastis</label>
@@ -92,10 +92,10 @@ function StatusModal({ account, onDone, onCancel }) {
             </button>
             <button
               type="submit"
-              className={account.uzblokuota ? 'primary-button' : 'danger-button'}
+              className={account.isBlocked ? 'primary-button' : 'danger-button'}
               disabled={saving}
             >
-              {account.uzblokuota ? 'Aktyvuoti' : 'Užblokuoti'}
+              {account.isBlocked ? 'Aktyvuoti' : 'Užblokuoti'}
             </button>
           </div>
         </form>
@@ -105,13 +105,13 @@ function StatusModal({ account, onDone, onCancel }) {
 }
 
 function AccountStatusBadge({ account }) {
-  if (!account.uzblokuota) {
+  if (!account.isBlocked) {
     return <span className="status-badge status-badge-active">Aktyvi</span>
   }
 
   return (
     <span className="status-badge status-badge-blocked">
-      {account.blokavimoPabaiga ? `Užblokuota iki ${formatDate(account.blokavimoPabaiga)}` : 'Užblokuota'}
+      {account.blockedUntil ? `Užblokuota iki ${formatDate(account.blockedUntil)}` : 'Užblokuota'}
     </span>
   )
 }
@@ -123,7 +123,7 @@ function AccountStatusPage() {
 
   const phrase = search.trim()
   const { data, error, loading, reload } = useApi(
-    `/api/administravimas/paskyros${phrase ? `?paieska=${encodeURIComponent(phrase)}` : ''}`
+    `/api/administration/accounts${phrase ? `?search=${encodeURIComponent(phrase)}` : ''}`
   )
 
   function handleDone(text) {
@@ -178,23 +178,23 @@ function AccountStatusPage() {
             <tbody>
               {data.map((account) => (
                 <tr key={account.id}>
-                  <td>{account.slapyvardis}</td>
+                  <td>{account.username}</td>
                   <td>
-                    {account.vardas} {account.pavarde}
+                    {account.firstName} {account.lastName}
                   </td>
-                  <td>{account.elPastas}</td>
+                  <td>{account.email}</td>
                   <td>{account.role}</td>
-                  <td>{formatDate(account.registracijosData)}</td>
+                  <td>{formatDate(account.registeredAt)}</td>
                   <td>
                     <AccountStatusBadge account={account} />
                   </td>
                   <td>
                     <button
                       type="button"
-                      className={`admin-table-button${account.uzblokuota ? '' : ' admin-table-button-danger'}`}
+                      className={`admin-table-button${account.isBlocked ? '' : ' admin-table-button-danger'}`}
                       onClick={() => handleSelect(account)}
                     >
-                      {account.uzblokuota ? 'Aktyvuoti' : 'Užblokuoti'}
+                      {account.isBlocked ? 'Aktyvuoti' : 'Užblokuoti'}
                     </button>
                   </td>
                 </tr>

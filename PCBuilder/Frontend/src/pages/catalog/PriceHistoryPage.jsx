@@ -48,14 +48,14 @@ function PriceTable({ prices, initialPrice }) {
       </thead>
       <tbody>
         {prices.map((record, index) => {
-          const previous = index > 0 ? prices[index - 1].kaina : initialPrice
+          const previous = index > 0 ? prices[index - 1].price : initialPrice
 
           return (
             <tr key={record.id}>
-              <td>{formatDate(record.nustatymoData)}</td>
-              <td>{formatEuro(record.kaina)}</td>
+              <td>{formatDate(record.setAt)}</td>
+              <td>{formatEuro(record.price)}</td>
               <td>
-                <PriceChange change={previous === null ? null : record.kaina - previous} />
+                <PriceChange change={previous === null ? null : record.price - previous} />
               </td>
             </tr>
           )
@@ -68,8 +68,8 @@ function PriceTable({ prices, initialPrice }) {
 function PriceHistoryChart({ history, promotions }) {
   const records = history.prices.map((record) => ({
     id: record.id,
-    date: new Date(record.nustatymoData),
-    price: record.kaina,
+    date: new Date(record.setAt),
+    price: record.price,
   }))
 
   if (history.initialPrice !== null) {
@@ -104,9 +104,9 @@ function PriceHistoryChart({ history, promotions }) {
   const bands = promotions
     .map((promotion) => ({
       id: promotion.id,
-      from: Math.max(new Date(promotion.pradziosData), minDate),
-      to: Math.min(new Date(promotion.pabaigosData), maxDate),
-      percentage: promotion.procentai,
+      from: Math.max(new Date(promotion.startDate), minDate),
+      to: Math.min(new Date(promotion.endDate), maxDate),
+      percentage: promotion.percent,
     }))
     .filter((band) => band.from <= band.to)
 
@@ -173,23 +173,23 @@ function PriceHistoryChart({ history, promotions }) {
 }
 
 function PriceHistoryContent({ data, start }) {
-  if (data.isVisoIrasu === 0) {
+  if (data.totalRecords === 0) {
     return <div className="price-history-empty"><h2>Kainų istorijos nėra</h2></div>
   }
 
-  if (data.isVisoIrasu === 1) {
+  if (data.totalRecords === 1) {
     return (
       <>
         <div className="price-history-empty">
           <h2>Kaina nesikeitė</h2>
           <p>Šiai daliai užregistruota tik viena kaina.</p>
         </div>
-        {data.kainos.length > 0 && <PriceTable prices={data.kainos} initialPrice={null} />}
+        {data.prices.length > 0 && <PriceTable prices={data.prices} initialPrice={null} />}
       </>
     )
   }
 
-  if (data.kainos.length === 0) {
+  if (data.prices.length === 0) {
     return (
       <div className="price-history-empty">
         <h2>Kaina nesikeitė</h2>
@@ -202,11 +202,11 @@ function PriceHistoryContent({ data, start }) {
     <>
       <div className="price-history-chart-container">
         <PriceHistoryChart
-          history={{ prices: data.kainos, initialPrice: data.pradineKaina, start }}
-          promotions={data.akcijos}
+          history={{ prices: data.prices, initialPrice: data.initialPrice, start }}
+          promotions={data.promotions}
         />
 
-        {data.akcijos.length > 0 && (
+        {data.promotions.length > 0 && (
           <div className="price-history-legend">
             <span className="price-history-legend-swatch" />
             <span>Pažymėtas laikotarpis rodo, kada dalis dalyvavo akcijoje</span>
@@ -214,7 +214,7 @@ function PriceHistoryContent({ data, start }) {
         )}
       </div>
 
-      <PriceTable prices={data.kainos} initialPrice={data.pradineKaina} />
+      <PriceTable prices={data.prices} initialPrice={data.initialPrice} />
     </>
   )
 }
@@ -224,17 +224,17 @@ function PriceHistoryPage() {
   const [period, setPeriod] = useState('all')
   const start = getPeriodStart(period)
   const { data, error, loading, reload } = useApi(
-    `/api/paieska/dalys/${id}/kainu-istorija${start ? `?nuo=${start}` : ''}`
+    `/api/catalog/parts/${id}/price-history${start ? `?from=${start}` : ''}`
   )
 
   return (
     <section className="price-history-page">
       <div className="page-heading">
         <h1>Kainų istorija</h1>
-        <p>{data ? `${data.pavadinimas} – kainos pokyčiai laikui bėgant.` : 'Kainos pokyčiai laikui bėgant.'}</p>
+        <p>{data ? `${data.name} – kainos pokyčiai laikui bėgant.` : 'Kainos pokyčiai laikui bėgant.'}</p>
       </div>
 
-      {data?.isVisoIrasu > 1 && (
+      {data?.totalRecords > 1 && (
         <div className="price-history-controls">
           {periods.map((item) => (
             <button

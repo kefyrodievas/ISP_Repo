@@ -12,7 +12,7 @@ const statusLabels = {
 }
 
 function isHidden(review) {
-  return review.busena.startsWith('Trintas')
+  return review.status.startsWith('Trintas')
 }
 
 function ReviewModal({ action, review, onDone, onCancel }) {
@@ -26,11 +26,11 @@ function ReviewModal({ action, review, onDone, onCancel }) {
     setSaving(true)
 
     try {
-      const url = `/api/administravimas/atsiliepimai/${review.id}`
+      const url = `/api/administration/reviews/${review.id}`
       const result = isDelete
         ? await apiRequest(url, { method: 'DELETE' })
-        : await apiPost(`${url}/slepti`, { priezastis: reason })
-      onDone(result.pranesimas)
+        : await apiPost(`${url}/hide`, { reason })
+      onDone(result.message)
     } catch (requestError) {
       setError(requestError.message)
       setSaving(false)
@@ -42,7 +42,7 @@ function ReviewModal({ action, review, onDone, onCancel }) {
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
         <h2 id="review-title">{isDelete ? 'Ar tikrai trinti?' : 'Ar tikrai slėpti?'}</h2>
         <p>
-          „{review.tekstas}“ –{' '}
+          „{review.text}“ –{' '}
           {isDelete
             ? 'komentaras bus ištrintas visam laikui.'
             : 'komentaras nebebus matomas kitiems naudotojams.'}
@@ -81,19 +81,19 @@ function ReviewRow({ review, onAction }) {
   return (
     <div className={`review-row${hidden ? ' is-hidden' : ''}`}>
       <div className="review-row-header">
-        <span className="review-row-part">{review.dalis}</span>
+        <span className="review-row-part">{review.part}</span>
 
         <div className="review-row-meta">
-          <span>{review.autorius}</span>
-          <span>{formatStars(review.ivertinimas)}</span>
-          <span>{formatDate(review.paskelbimoData)}</span>
+          <span>{review.author}</span>
+          <span>{formatStars(review.rating)}</span>
+          <span>{formatDate(review.publishedAt)}</span>
           <span className={`status-badge ${hidden ? 'status-badge-hidden' : 'status-badge-active'}`}>
-            {statusLabels[review.busena]}
+            {statusLabels[review.status]}
           </span>
         </div>
       </div>
 
-      <p className="review-row-text">{review.tekstas}</p>
+      <p className="review-row-text">{review.text}</p>
 
       <div className="admin-table-actions">
         {!hidden && (
@@ -120,7 +120,7 @@ function ReviewRow({ review, onAction }) {
 function HideReviewPage() {
   const [modal, setModal] = useState(null)
   const [message, setMessage] = useState('')
-  const { data, error, loading, reload } = useApi('/api/administravimas/atsiliepimai')
+  const { data, error, loading, reload } = useApi('/api/administration/reviews')
 
   function handleAction(action, review) {
     setMessage('')

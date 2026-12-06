@@ -18,7 +18,7 @@ export async function apiRequest(url, options = {}) {
   const data = await response.json().catch(() => null)
 
   if (!response.ok || data === null) {
-    const error = new Error(data?.pranesimas ?? UNREACHABLE)
+    const error = new Error(data?.message ?? UNREACHABLE)
     error.status = response.status
     throw error
   }
