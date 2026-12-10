@@ -33,7 +33,6 @@ builder.Services.AddSingleton(
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountsService, AccountsService>();
 builder.Services.AddScoped<ValidateAccountCookieEvents>();
-builder.Services.AddScoped<IOrdersService, OrdersService>();
 
 builder.Services.AddCors(options =>
 {

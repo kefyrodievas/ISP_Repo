@@ -1,10 +1,109 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatOrderDate, getOrders } from '../../data/ordersApi'
 import { formatEuro } from '../../utils/formatCurrency'
-import { filterAndSortOrders, validateOrderFilters } from './ordersFiltering'
 
+const API_URL = '/api/orders'
 const emptyFilters = { dateFrom: '', dateTo: '', status: '', minPrice: '', maxPrice: '' }
+
+function getOrdersErrorMessage(status) {
+  if (status === 401) return 'Prisijungimo laikas baigėsi. Prisijunkite iš naujo.'
+  if (status === 403) return 'Šio veiksmo atlikti negalima.'
+  if (status === 404) return 'Užsakymas nerastas arba jo peržiūrėti negalima.'
+  if (status === 400) return 'Patikrinkite įvestus duomenis ir bandykite dar kartą.'
+  return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
+}
+
+async function getOrders(signal) {
+  let response
+  try {
+    response = await fetch(API_URL, { signal })
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
+  }
+  if (!response.ok) {
+    const error = new Error(getOrdersErrorMessage(response.status))
+    error.status = response.status
+    throw error
+  }
+  if (!(response.headers.get('content-type') || '').includes('json')) return null
+  try {
+    return await response.json()
+  } catch (error) {
+    throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
+  }
+}
+
+function formatOrderDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat('lt-LT', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date)
+}
+
+function parsePrice(value) {
+  if (value.trim() === '') return null
+  return Number(value.trim().replace(',', '.'))
+}
+
+function validateOrderFilters(filters) {
+  const minPrice = parsePrice(filters.minPrice)
+  const maxPrice = parsePrice(filters.maxPrice)
+
+  if (filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo) {
+    return 'Netinkami filtro kriterijai. Pradžios data turi būti ankstesnė už pabaigos datą.'
+  }
+  if ((minPrice !== null && (!Number.isFinite(minPrice) || minPrice < 0)) ||
+      (maxPrice !== null && (!Number.isFinite(maxPrice) || maxPrice < 0)) ||
+      (minPrice !== null && maxPrice !== null && minPrice > maxPrice)) {
+    return 'Netinkami filtro kriterijai. Patikrinkite kainos intervalą.'
+  }
+
+  return ''
+}
+
+function getOrderTotal(order) {
+  return Number(order.productSum) - Number(order.discount)
+}
+
+function filterAndSortOrders(orders, filters, sortBy, sortDirection) {
+  const from = filters.dateFrom ? new Date(`${filters.dateFrom}T00:00:00`) : null
+  const toExclusive = filters.dateTo ? new Date(`${filters.dateTo}T00:00:00`) : null
+  if (toExclusive) toExclusive.setDate(toExclusive.getDate() + 1)
+
+  const minPrice = parsePrice(filters.minPrice)
+  const maxPrice = parsePrice(filters.maxPrice)
+  const minCents = minPrice === null ? null : Math.round(minPrice * 100)
+  const maxCents = maxPrice === null ? null : Math.round(maxPrice * 100)
+
+  const result = orders.filter((order) => {
+    const created = new Date(order.creationDate)
+    const totalCents = Math.round(getOrderTotal(order) * 100)
+
+    if ((from || toExclusive) && Number.isNaN(created.getTime())) return false
+    if (from && created < from) return false
+    if (toExclusive && created >= toExclusive) return false
+    if (filters.status && order.status !== filters.status) return false
+    if (minCents !== null && totalCents < minCents) return false
+    if (maxCents !== null && totalCents > maxCents) return false
+    return true
+  })
+
+  const direction = sortDirection === 'asc' ? 1 : -1
+  result.sort((a, b) => {
+    let comparison = 0
+    if (sortBy === 'date') comparison = new Date(a.creationDate) - new Date(b.creationDate)
+    if (sortBy === 'price') comparison = getOrderTotal(a) - getOrderTotal(b)
+    if (sortBy === 'status') comparison = (a.status || '').localeCompare(b.status || '', 'lt')
+    return comparison * direction
+  })
+
+  return result
+}
 
 function getStatusStyle(status) {
   const normalizedStatus = status.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('lt')
