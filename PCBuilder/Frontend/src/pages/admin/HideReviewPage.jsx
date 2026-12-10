@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { apiPost, apiRequest, useApi } from '../../api/apiClient'
+import { apiPost, useApi } from '../../api/apiClient'
 import { formatDate, formatStars } from '../../api/format'
 import AdminTabs from './AdminTabs'
 import ApiMessage from '../../components/common/ApiMessage'
+
+const MAX_REASON_LENGTH = 200
 
 const statusLabels = {
   Aktyvus: 'Aktyvus',
@@ -15,21 +17,17 @@ function isHidden(review) {
   return review.status.startsWith('Trintas')
 }
 
-function ReviewModal({ action, review, onDone, onCancel }) {
+function ReviewModal({ review, onDone, onCancel }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const isDelete = action === 'delete'
 
   async function handleConfirm() {
     setError('')
     setSaving(true)
 
     try {
-      const url = `/api/administration/reviews/${review.id}`
-      const result = isDelete
-        ? await apiRequest(url, { method: 'DELETE' })
-        : await apiPost(`${url}/hide`, { reason })
+      const result = await apiPost(`/api/administration/reviews/${review.id}/hide`, { reason })
       onDone(result.message)
     } catch (requestError) {
       setError(requestError.message)
@@ -40,25 +38,20 @@ function ReviewModal({ action, review, onDone, onCancel }) {
   return (
     <div className="modal-overlay">
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
-        <h2 id="review-title">{isDelete ? 'Ar tikrai trinti?' : 'Ar tikrai slėpti?'}</h2>
-        <p>
-          „{review.text}“ –{' '}
-          {isDelete
-            ? 'komentaras bus ištrintas visam laikui.'
-            : 'komentaras nebebus matomas kitiems naudotojams.'}
-        </p>
+        <h2 id="review-title">Ar tikrai slėpti?</h2>
+        <p>„{review.text}“ – komentaras nebebus matomas kitiems naudotojams.</p>
 
-        {!isDelete && (
-          <div className="modal-field">
-            <label htmlFor="hideReason">Priežastis (neprivaloma)</label>
-            <textarea
-              id="hideReason"
-              rows={3}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </div>
-        )}
+        <div className="modal-field">
+          <label htmlFor="hideReason">Priežastis (neprivaloma)</label>
+          <textarea
+            id="hideReason"
+            rows={3}
+            maxLength={MAX_REASON_LENGTH}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <small>{reason.length}/{MAX_REASON_LENGTH}</small>
+        </div>
 
         {error && <p className="modal-error" role="alert">{error}</p>}
 
@@ -67,7 +60,7 @@ function ReviewModal({ action, review, onDone, onCancel }) {
             Atšaukti
           </button>
           <button type="button" className="danger-button" onClick={handleConfirm} disabled={saving}>
-            {isDelete ? 'Trinti' : 'Slėpti'}
+            Slėpti
           </button>
         </div>
       </div>
@@ -95,24 +88,17 @@ function ReviewRow({ review, onAction }) {
 
       <p className="review-row-text">{review.text}</p>
 
-      <div className="admin-table-actions">
-        {!hidden && (
+      {!hidden && (
+        <div className="admin-table-actions">
           <button
             type="button"
             className="admin-table-button admin-table-button-danger"
-            onClick={() => onAction('hide', review)}
+            onClick={() => onAction(review)}
           >
             Slėpti
           </button>
-        )}
-        <button
-          type="button"
-          className="admin-table-button admin-table-button-danger"
-          onClick={() => onAction('delete', review)}
-        >
-          Trinti
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -122,9 +108,9 @@ function HideReviewPage() {
   const [message, setMessage] = useState('')
   const { data, error, loading, reload } = useApi('/api/administration/reviews')
 
-  function handleAction(action, review) {
+  function handleAction(review) {
     setMessage('')
-    setModal({ action, review })
+    setModal(review)
   }
 
   function handleDone(text) {
@@ -158,8 +144,7 @@ function HideReviewPage() {
 
       {modal && (
         <ReviewModal
-          action={modal.action}
-          review={modal.review}
+          review={modal}
           onDone={handleDone}
           onCancel={() => setModal(null)}
         />

@@ -105,7 +105,7 @@
   text-decoration: underline;
 }
 
-/* Checkbox rows inside forms (Prisiminti mane, Nurodyti adresą) */
+/* Checkbox rows inside forms (Prisiminti mane) */
 .register-form .form-checkbox {
   margin: -4px 0 19px;
   display: flex;
@@ -123,17 +123,6 @@
   margin: 0;
   padding: 0;
   accent-color: #3478f6;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.form-row > div {
-  display: flex;
-  flex-direction: column;
 }
 
 .form-actions {
@@ -191,4 +180,4 @@
   .register-form {
     padding: 28px 22px;
   }
-}
+}

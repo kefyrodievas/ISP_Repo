@@ -198,6 +198,22 @@ function PriceHistoryContent({ data, start }) {
     )
   }
 
+  // ALT [kaina nesikeitė]: decided by the number of different amounts, not by the number of records.
+  const amounts = new Set(data.prices.map((record) => record.price))
+  if (data.initialPrice !== null) amounts.add(data.initialPrice)
+
+  if (amounts.size === 1) {
+    return (
+      <>
+        <div className="price-history-empty">
+          <h2>Kaina nesikeitė</h2>
+          <p>Pasirinktu laikotarpiu kaina išliko {formatEuro(data.prices[0].price)}.</p>
+        </div>
+        <PriceTable prices={data.prices} initialPrice={data.initialPrice} />
+      </>
+    )
+  }
+
   return (
     <>
       <div className="price-history-chart-container">

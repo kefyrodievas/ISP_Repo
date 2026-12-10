@@ -2,12 +2,6 @@ import { Link, useLocation } from 'react-router-dom'
 import { formatDate } from '../../api/format'
 import { useProfile } from './useProfile'
 
-function formatAddress(address) {
-  const house = [address.houseNumber, address.apartmentNumber].filter(Boolean).join('-')
-  return [`${address.street}${house ? ` ${house}` : ''}`, address.city, address.postalCode, address.country]
-    .join(', ')
-}
-
 // Profilio peržiūros langas
 function ProfilePage() {
   const location = useLocation()
@@ -54,8 +48,6 @@ function ProfilePage() {
           <dd>{profile.role}</dd>
           <dt>Registracijos data</dt>
           <dd>{formatDate(profile.registeredAt)}</dd>
-          <dt>Adresas</dt>
-          <dd>{profile.address ? formatAddress(profile.address) : 'Nenurodytas'}</dd>
         </dl>
 
         <Link to="/profile/edit" className="register-submit profile-edit-link">

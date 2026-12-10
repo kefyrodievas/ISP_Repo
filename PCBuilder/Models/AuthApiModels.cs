@@ -23,41 +23,7 @@ public sealed record RegisterRequest
     /// <summary>Pirkėjas or Pardavėjas; administrators are never self-registered.</summary>
     [Required, AllowedValues("Pirkėjas", "Pardavėjas")]
     public required string Role { get; init; }
-
-    /// <summary>Optional address; null when the user chose not to give one.</summary>
-    public AddressRequest? Address { get; init; }
 }
-
-/// <summary>Account address, stored in the Adresas table and linked from Paskyra.</summary>
-public sealed record AddressRequest
-{
-    [Required, StringLength(150)]
-    public required string Country { get; init; }
-
-    [Required, StringLength(150)]
-    public required string City { get; init; }
-
-    [Required, StringLength(100)]
-    public required string Street { get; init; }
-
-    [StringLength(10)]
-    public string? HouseNumber { get; init; }
-
-    [StringLength(10)]
-    public string? ApartmentNumber { get; init; }
-
-    [Required, StringLength(50)]
-    public required string PostalCode { get; init; }
-}
-
-/// <summary>Account address as returned to the profile page.</summary>
-public sealed record AddressResponse(
-    string Country,
-    string City,
-    string Street,
-    string? HouseNumber,
-    string? ApartmentNumber,
-    string PostalCode);
 
 /// <summary>Profile details shown on the profile view page.</summary>
 public sealed record ProfileResponse(
@@ -67,8 +33,7 @@ public sealed record ProfileResponse(
     string LastName,
     string Email,
     string Role,
-    DateTime RegisteredAt,
-    AddressResponse? Address);
+    DateTime RegisteredAt);
 
 /// <summary>What the logout confirmation needs to know.</summary>
 public sealed record LogoutCheckResponse(int UnpaidOrders);
@@ -87,9 +52,6 @@ public sealed record UpdateProfileRequest
 
     [Required, EmailAddress, StringLength(300)]
     public required string Email { get; init; }
-
-    /// <summary>New address, or null to remove the account's address.</summary>
-    public AddressRequest? Address { get; init; }
 }
 
 /// <summary>Current password and the new password to set.</summary>

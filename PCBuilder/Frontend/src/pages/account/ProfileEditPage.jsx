@@ -2,8 +2,6 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth'
 import FormField from '../../components/forms/FormField'
-import AddressFields from '../../components/forms/AddressFields'
-import { readAddress } from '../../components/forms/addressForm'
 import { useProfile } from './useProfile'
 
 function ProfileForm({ profile }) {
@@ -11,7 +9,6 @@ function ProfileForm({ profile }) {
   const navigate = useNavigate()
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [withAddress, setWithAddress] = useState(Boolean(profile.address))
 
   async function HandleSubmit(event) {
     event.preventDefault()
@@ -25,7 +22,6 @@ function ProfileForm({ profile }) {
         firstName: formData.get('firstName'),
         lastName: formData.get('lastName'),
         email: formData.get('email'),
-        address: withAddress ? readAddress(formData) : null,
       })
       // ALT [formatai teisingi]: back to the profile view window.
       navigate('/profile', { state: { saved: true } })
@@ -75,17 +71,6 @@ function ProfileForm({ profile }) {
         autoComplete="email"
         defaultValue={profile.email}
       />
-
-      <label className="form-checkbox">
-        <input
-          type="checkbox"
-          checked={withAddress}
-          onChange={(event) => setWithAddress(event.target.checked)}
-        />
-        Nurodyti adresą
-      </label>
-
-      {withAddress && <AddressFields address={profile.address} />}
 
       <div className="form-actions">
         <Link to="/profile" className="secondary-button">Atšaukti</Link>

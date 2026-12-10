@@ -382,10 +382,7 @@ CREATE TABLE `Paskyra` (
   `Uzblokuota` tinyint(1) NOT NULL DEFAULT '0',
   `Registracijos_data` datetime NOT NULL,
   `Paskutinio_prisijungimo_data` datetime DEFAULT NULL,
-  `FK_Adresas` int DEFAULT NULL,
-  PRIMARY KEY (`Id`),
-  KEY `priskirtas` (`FK_Adresas`),
-  CONSTRAINT `priskirtas` FOREIGN KEY (`FK_Adresas`) REFERENCES `Adresas` (`Id`)
+  PRIMARY KEY (`Id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf16 COLLATE=utf16_lithuanian_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

@@ -113,7 +113,9 @@ public class AdministrationController(
 
         if (request.Notify)
         {
-            SimulateNotification(account.Email);
+            SimulateNotification(
+                account.Email,
+                $"jūsų paskyra užblokuota iki {request.EndDate.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. Priežastis: {reason}");
         }
 
         return Ok(new { message = "Būsena pakeista" });
@@ -150,7 +152,7 @@ public class AdministrationController(
 
         if (request.Notify)
         {
-            SimulateNotification(account.Email);
+            SimulateNotification(account.Email, "jūsų paskyra vėl aktyvi");
         }
 
         return Ok(new { message = "Būsena pakeista" });
@@ -179,6 +181,13 @@ public class AdministrationController(
     [HttpPost("reviews/{id:int}/hide")]
     public async Task<IActionResult> HideReview(int id, [FromBody] ReviewHideRequest request)
     {
+        var reason = request.Reason?.Trim();
+
+        if (reason?.Length > MaxReasonLength)
+        {
+            return Error(400, $"Priežastis negali būti ilgesnė nei {MaxReasonLength} simbolių");
+        }
+
         var review = await FindReview(id);
 
         if (review == null)
@@ -195,29 +204,13 @@ public class AdministrationController(
         await RecalculateRating(review);
         await db.SaveChangesAsync();
 
-        if (!string.IsNullOrWhiteSpace(request.Reason))
-        {
-            SimulateNotification(review.Account.Email);
-        }
+        // 6: Išsiųsti pranešimą komentaro autoriui
+        SimulateNotification(
+            review.Account.Email,
+            $"jūsų komentaras apie „{review.ComputerPart.Name}“ paslėptas. Priežastis: " +
+            (string.IsNullOrEmpty(reason) ? "nenurodyta" : reason));
 
         return Ok(new { message = "Komentaras paslėptas" });
-    }
-
-    [HttpDelete("reviews/{id:int}")]
-    public async Task<IActionResult> DeleteReview(int id)
-    {
-        var review = await FindReview(id);
-
-        if (review == null)
-        {
-            return Error(404, "Atsiliepimas nerastas");
-        }
-
-        db.Reviews.Remove(review);
-        await RecalculateRating(review);
-        await db.SaveChangesAsync();
-
-        return Ok(new { message = "Atsiliepimas ištrintas" });
     }
 
     // Uzblokuota is derived: blocks that have ended no longer keep the account blocked.
@@ -242,6 +235,7 @@ public class AdministrationController(
         removed.ComputerPart.Rating = (float)(average ?? 0);
     }
 
-    private void SimulateNotification(string email) =>
-        logger.LogInformation("Notification sent to {Email}", email);
+    // Notifications are simulated: the message is written to the log instead of being emailed.
+    private void SimulateNotification(string email, string message) =>
+        logger.LogInformation("Pranešimas {Email}: {Message}", email, message);
 }

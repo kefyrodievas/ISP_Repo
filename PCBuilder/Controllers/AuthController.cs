@@ -95,7 +95,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
 
     [HttpGet("me/profile")]
     [Authorize]
-    [EndpointSummary("Get the signed-in account's profile, including its address")]
+    [EndpointSummary("Get the signed-in account's profile")]
     [ProducesResponseType<ProfileResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<ProfileResponse>> GetProfile(

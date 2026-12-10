@@ -251,7 +251,12 @@ function ComponentCatalogPage() {
             />
           ) : data.items.length === 0 ? (
             <div className="catalog-empty catalog-empty-state">
-              <p>Pagal pasirinktus filtrus prekių nerasta</p>
+              {/* ALT [dalių nėra]: without filters the catalog itself is empty. */}
+              <p>
+                {hasActiveFilters(searchParams)
+                  ? 'Pagal pasirinktus filtrus prekių nerasta'
+                  : 'Kompiuterio dalių nėra'}
+              </p>
               {hasActiveFilters(searchParams) && (
                 <button type="button" className="primary-button" onClick={clearFilters}>
                   Išvalyti filtrus

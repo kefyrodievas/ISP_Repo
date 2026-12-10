@@ -9,12 +9,6 @@ const FIELD_LABELS = {
   role: 'Rolė',
   currentpassword: 'Dabartinis slaptažodis',
   newpassword: 'Naujas slaptažodis',
-  country: 'Šalis',
-  city: 'Miestas',
-  street: 'Gatvė',
-  housenumber: 'Namo numeris',
-  apartmentnumber: 'Buto numeris',
-  postalcode: 'Pašto kodas',
 }
 
 const FIELD_HINTS = {
@@ -26,12 +20,6 @@ const FIELD_HINTS = {
   role: 'Pasirinkite rolę: pirkėjas arba pardavėjas.',
   currentpassword: 'Įveskite dabartinį slaptažodį.',
   newpassword: 'Naujas slaptažodis turi būti 8–256 simbolių.',
-  country: 'Šalis privaloma ir negali viršyti 150 simbolių.',
-  city: 'Miestas privalomas ir negali viršyti 150 simbolių.',
-  street: 'Gatvė privaloma ir negali viršyti 100 simbolių.',
-  housenumber: 'Namo numeris negali viršyti 10 simbolių.',
-  apartmentnumber: 'Buto numeris negali viršyti 10 simbolių.',
-  postalcode: 'Pašto kodas privalomas ir negali viršyti 50 simbolių.',
 }
 
 function getValidationMessage(errors) {
