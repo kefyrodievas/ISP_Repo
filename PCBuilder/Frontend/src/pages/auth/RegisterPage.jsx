@@ -2,12 +2,15 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth'
 import FormField from '../../components/forms/FormField'
+import AddressFields from '../../components/forms/AddressFields'
+import { readAddress } from '../../components/forms/addressForm'
 
 function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [withAddress, setWithAddress] = useState(false)
 
   async function HandleSubmit(event) {
     event.preventDefault()
@@ -29,8 +32,10 @@ function RegisterPage() {
         email: formData.get('email'),
         password,
         role: formData.get('role'),
+        address: withAddress ? readAddress(formData) : null,
       })
-      navigate('/', { replace: true })
+      // ALT [duomenys teisingi ir el. paštas laisvas]: success message in the login window.
+      navigate('/login', { replace: true, state: { registered: true } })
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Registracija nepavyko.')
     } finally {
@@ -103,6 +108,18 @@ function RegisterPage() {
           autoComplete="new-password"
           minLength={8}
         />
+
+        {/* OPT [svečias nori nurodyti adresą] */}
+        <label className="form-checkbox">
+          <input
+            type="checkbox"
+            checked={withAddress}
+            onChange={(event) => setWithAddress(event.target.checked)}
+          />
+          Nurodyti adresą (nebūtina)
+        </label>
+
+        {withAddress && <AddressFields />}
 
         <button type="submit" className="register-submit" disabled={isSubmitting}>
           {isSubmitting ? 'Registruojama...' : 'Registruotis'}

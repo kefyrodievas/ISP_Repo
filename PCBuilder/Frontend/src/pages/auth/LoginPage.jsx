@@ -9,6 +9,7 @@ function LoginPage() {
   const location = useLocation()
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const justRegistered = Boolean(location.state?.registered)
 
   async function HandleSubmit(event) {
     event.preventDefault()
@@ -20,7 +21,9 @@ function LoginPage() {
       await login({
         identifier: formData.get('identifier'),
         password: formData.get('password'),
+        rememberMe: formData.get('rememberMe') === 'on',
       })
+      // ALT [prisijungimo duomenys teisingi]: open the main window (or the page that asked for login).
       navigate(location.state?.from?.pathname || '/', { replace: true })
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Prisijungti nepavyko.')
@@ -38,6 +41,12 @@ function LoginPage() {
           Prisijunk prie savo PCBuilder paskyros.
         </p>
 
+        {justRegistered && !errorMessage && (
+          <p role="status" className="admin-success-banner">
+            Registracija sėkminga. Dabar galite prisijungti.
+          </p>
+        )}
+
         {errorMessage && <p role="alert" className="catalog-error">{errorMessage}</p>}
 
         <FormField
@@ -54,6 +63,11 @@ function LoginPage() {
           placeholder="Įveskite slaptažodį"
           autoComplete="current-password"
         />
+
+        <label className="form-checkbox">
+          <input type="checkbox" name="rememberMe" />
+          Prisiminti mane
+        </label>
 
         <button type="submit" className="register-submit" disabled={isSubmitting}>
           {isSubmitting ? 'Jungiama...' : 'Prisijungti'}

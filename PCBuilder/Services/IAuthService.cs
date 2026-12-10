@@ -21,6 +21,14 @@ public interface IAuthService
         UpdateProfileRequest request,
         CancellationToken cancellationToken);
 
+    Task<ProfileResponse?> GetProfileAsync(
+        int accountId,
+        CancellationToken cancellationToken);
+
+    Task<int> GetUnpaidOrderCountAsync(
+        int accountId,
+        CancellationToken cancellationToken);
+
     Task<PasswordChangeResult> ChangePasswordAsync(
         int accountId,
         ChangePasswordRequest request,

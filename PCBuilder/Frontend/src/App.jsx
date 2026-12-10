@@ -24,6 +24,7 @@ import ComponentListPage from './pages/seller/ComponentListPage'
 import DiscountPage from './pages/seller/DiscountPage'
 import SalesReportPage from './pages/seller/SalesReportPage'
 import ProfilePage from './pages/account/ProfilePage'
+import ProfileEditPage from './pages/account/ProfileEditPage'
 
 
 
@@ -205,6 +206,15 @@ function App() {
         />
 
         <Route
+          path="/profile/edit"
+          element={
+            <ProtectedLayoutPage>
+              <ProfileEditPage />
+            </ProtectedLayoutPage>
+          }
+        />
+
+        <Route
           path="/admin/accounts"
           element={
             <ProtectedLayoutPage role="Administratorius">
@@ -277,4 +287,4 @@ function App() {
   )
 }
 
-export default App
+export default App

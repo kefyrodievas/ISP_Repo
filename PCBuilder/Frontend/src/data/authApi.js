@@ -9,6 +9,12 @@ const FIELD_LABELS = {
   role: 'Rolė',
   currentpassword: 'Dabartinis slaptažodis',
   newpassword: 'Naujas slaptažodis',
+  country: 'Šalis',
+  city: 'Miestas',
+  street: 'Gatvė',
+  housenumber: 'Namo numeris',
+  apartmentnumber: 'Buto numeris',
+  postalcode: 'Pašto kodas',
 }
 
 const FIELD_HINTS = {
@@ -20,6 +26,12 @@ const FIELD_HINTS = {
   role: 'Pasirinkite rolę: pirkėjas arba pardavėjas.',
   currentpassword: 'Įveskite dabartinį slaptažodį.',
   newpassword: 'Naujas slaptažodis turi būti 8–256 simbolių.',
+  country: 'Šalis privaloma ir negali viršyti 150 simbolių.',
+  city: 'Miestas privalomas ir negali viršyti 150 simbolių.',
+  street: 'Gatvė privaloma ir negali viršyti 100 simbolių.',
+  housenumber: 'Namo numeris negali viršyti 10 simbolių.',
+  apartmentnumber: 'Buto numeris negali viršyti 10 simbolių.',
+  postalcode: 'Pašto kodas privalomas ir negali viršyti 50 simbolių.',
 }
 
 function getValidationMessage(errors) {
@@ -37,6 +49,11 @@ function getValidationMessage(errors) {
 function getErrorMessage(response, body, path) {
   if (path.startsWith('/me') && response.status === 400 && body?.detail) {
     return body.detail
+  }
+
+  // ALT [paskyra užblokuota]: show the server's message, which says until when.
+  if (path === '/login' && response.status === 403) {
+    return body?.detail || 'Jūsų paskyra užblokuota. Susisiekite su administratoriumi.'
   }
 
   if (path === '/login' && (response.status === 400 || response.status === 401)) {
@@ -119,6 +136,14 @@ export function register(account) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(account),
   })
+}
+
+export function getProfile(signal) {
+  return request('/me/profile', { signal })
+}
+
+export function getLogoutCheck() {
+  return request('/logout-check')
 }
 
 export function updateProfile(profile) {

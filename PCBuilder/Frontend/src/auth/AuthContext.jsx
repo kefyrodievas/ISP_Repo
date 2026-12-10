@@ -46,11 +46,9 @@ export function AuthProvider({ children }) {
       setUser(currentUser)
       return currentUser
     },
-    async register(account) {
-      const currentUser = await authApi.register(account)
-      setError('')
-      setUser(currentUser)
-      return currentUser
+    // Registration does not sign the user in: the login window is shown next.
+    register(account) {
+      return authApi.register(account)
     },
     async updateProfile(profile) {
       const currentUser = await authApi.updateProfile(profile)

@@ -1,8 +1,12 @@
+using System.Globalization;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PCBuilder.Data;
+using MySqlConnector;
 using PCBuilder.Models.Db;
+using PCBuilder.Services;
 
 namespace PCBuilder.Controllers.Api;
 
@@ -23,6 +27,7 @@ public class AdministrationController(
     [HttpGet("accounts")]
     public async Task<IActionResult> GetAccounts([FromQuery] string? search)
     {
+        await ReleaseExpiredBlocks();
         var query = db.Accounts.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -78,6 +83,12 @@ public class AdministrationController(
             return Error(400, "Blokavimo pabaigos data turi būti ateityje");
         }
 
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) == id.ToString(CultureInfo.InvariantCulture))
+        {
+            return Error(400, "Negalite užblokuoti savo paskyros");
+        }
+
+        await ReleaseExpiredBlocks();
         var account = await db.Accounts.FindAsync(id);
 
         if (account == null)
@@ -111,6 +122,7 @@ public class AdministrationController(
     [HttpPost("accounts/{id:int}/activate")]
     public async Task<IActionResult> ActivateAccount(int id, [FromBody] AccountActivateRequest request)
     {
+        await ReleaseExpiredBlocks();
         var account = await db.Accounts.FindAsync(id);
 
         if (account == null)
@@ -207,6 +219,12 @@ public class AdministrationController(
 
         return Ok(new { message = "Atsiliepimas ištrintas" });
     }
+
+    // Uzblokuota is derived: blocks that have ended no longer keep the account blocked.
+    private Task ReleaseExpiredBlocks() =>
+        db.Database.ExecuteSqlRawAsync(
+            AccountBlockRules.ReleaseExpiredSql,
+            new MySqlParameter("@now", DateTime.Now));
 
     private Task<Review?> FindReview(int id) =>
         db.Reviews
