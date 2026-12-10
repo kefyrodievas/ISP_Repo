@@ -35,7 +35,6 @@ builder.Services.AddSingleton(
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountsService, AccountsService>();
 builder.Services.AddScoped<ValidateAccountCookieEvents>();
-builder.Services.AddScoped<IOrdersService, OrdersService>();
 
 // EF Core (Pomelo) needs its own data source with these two options;
 // otherwise it picks up the shared one registered above and refuses it.
