@@ -4,7 +4,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using MySqlConnector;
+using Microsoft.EntityFrameworkCore;
+using PCBuilder.Database;
 using PCBuilder.Models;
 
 namespace PCBuilder.Controllers;
@@ -17,18 +18,18 @@ public sealed class OrdersController : ControllerBase
     private const string ApiKey = "mock-shipping-secret";
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
-    private readonly MySqlDataSource _dataSource;
+    private readonly OrdersDbContext _dbContext;
     private readonly ILogger<OrdersController> _logger;
 
     public OrdersController(
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
-        MySqlDataSource dataSource,
+        OrdersDbContext dbContext,
         ILogger<OrdersController> logger)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
-        _dataSource = dataSource;
+        _dbContext = dbContext;
         _logger = logger;
     }
 
@@ -38,10 +39,35 @@ public sealed class OrdersController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<OrderSummaryResponse>>> GetOrders(
         CancellationToken cancellationToken)
     {
-        var orders = await GetOrdersAsync(
-            BuyerAccountId,
-            cancellationToken);
-        return Ok(orders);
+        var orders = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(order => order.BuyerId == BuyerAccountId && order.Status != "Krepšelis")
+            .OrderByDescending(order => order.CreatedAt)
+            .ThenByDescending(order => order.Id)
+            .Select(order => new
+            {
+                order.Id,
+                order.CreatedAt,
+                order.PaidAt,
+                order.DeliveredAt,
+                order.Status,
+                order.ProductSum,
+                order.Discount,
+                order.Bank,
+                order.ShipmentCode
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(orders.Select(order => new OrderSummaryResponse(
+            order.Id,
+            ToDateTimeOffset(order.CreatedAt),
+            ToDateTimeOffset(order.PaidAt),
+            ToDateTimeOffset(order.DeliveredAt),
+            order.Status,
+            ToDecimal(order.ProductSum),
+            ToDecimal(order.Discount),
+            order.Bank,
+            order.ShipmentCode)).ToList());
     }
 
     [HttpGet("{orderId:int}")]
@@ -52,10 +78,7 @@ public sealed class OrdersController : ControllerBase
         int orderId,
         CancellationToken cancellationToken)
     {
-        var order = await GetOrderAsync(
-            BuyerAccountId,
-            orderId,
-            cancellationToken);
+        var order = await GetOrderAsync(BuyerAccountId, orderId, cancellationToken);
         return order is null ? NotFound() : Ok(order);
     }
 
@@ -78,10 +101,7 @@ public sealed class OrdersController : ControllerBase
             });
         }
 
-        var part = await GetCartPartAsync(
-            partId,
-            quantity,
-            cancellationToken);
+        var part = await GetCartPartAsync(partId, quantity, cancellationToken);
         return part is null
             ? NotFound(new ProblemDetails
             {
@@ -126,11 +146,7 @@ public sealed class OrdersController : ControllerBase
         [FromBody] CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
-        var result = await CreateOrderAsync(
-            BuyerAccountId,
-            request,
-            cancellationToken);
-
+        var result = await CreateOrderAsync(BuyerAccountId, request, cancellationToken);
         if (result.Order is not null)
         {
             return CreatedAtAction(
@@ -174,18 +190,18 @@ public sealed class OrdersController : ControllerBase
         int orderId,
         CancellationToken cancellationToken)
     {
-        var cancellationContext = await GetOrderCancellationContextAsync(
-            BuyerAccountId,
-            orderId,
-            cancellationToken);
-        if (cancellationContext is null)
+        var order = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(x => x.Id == orderId && x.BuyerId == BuyerAccountId)
+            .Select(x => new { x.Status, x.ShipmentCode, x.DeliveredAt })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (order is null)
         {
             return NotFound();
         }
 
-        if ((cancellationContext.Status != "Nesumokėtas" &&
-             cancellationContext.Status != "Sumokėtas") ||
-            cancellationContext.DeliveryDate is not null)
+        if ((order.Status != "Nesumokėtas" && order.Status != "Sumokėtas") ||
+            order.DeliveredAt is not null)
         {
             return Conflict(new ProblemDetails
             {
@@ -194,7 +210,7 @@ public sealed class OrdersController : ControllerBase
             });
         }
 
-        if (!string.IsNullOrWhiteSpace(cancellationContext.ShipmentCode))
+        if (!string.IsNullOrWhiteSpace(order.ShipmentCode))
         {
             var shippingBaseUrl =
                 _configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
@@ -203,17 +219,17 @@ public sealed class OrdersController : ControllerBase
             {
                 using var shippingResponse = await _httpClientFactory.CreateClient().PostAsJsonAsync(
                     $"{shippingBaseUrl}/api/shipments/cancel",
-                    new CancelShipmentRequest(cancellationContext.ShipmentCode),
+                    new CancelShipmentRequest(order.ShipmentCode),
                     cancellationToken);
                 var shipmentCancellation = await shippingResponse.Content
                     .ReadFromJsonAsync<CancelShipmentResponse>(cancellationToken);
-
                 if (!shippingResponse.IsSuccessStatusCode || shipmentCancellation?.Success != true)
                 {
                     return Conflict(new ProblemDetails
                     {
                         Title = "Shipment cancellation failed",
-                        Detail = shipmentCancellation?.Message ?? "The shipping service could not cancel the shipment."
+                        Detail = shipmentCancellation?.Message ??
+                            "The shipping service could not cancel the shipment."
                     });
                 }
             }
@@ -223,7 +239,7 @@ public sealed class OrdersController : ControllerBase
                 _logger.LogError(
                     exception,
                     "Could not cancel shipment {ShipmentCode} for order {OrderId}.",
-                    cancellationContext.ShipmentCode,
+                    order.ShipmentCode,
                     orderId);
                 return StatusCode(StatusCodes.Status502BadGateway, new ProblemDetails
                 {
@@ -233,10 +249,7 @@ public sealed class OrdersController : ControllerBase
             }
         }
 
-        var result = await CancelOrderAsync(
-            BuyerAccountId,
-            orderId,
-            cancellationToken);
+        var result = await CancelOrderAsync(BuyerAccountId, orderId, cancellationToken);
         return result switch
         {
             OrderMutationResult.Success => NoContent(),
@@ -262,18 +275,10 @@ public sealed class OrdersController : ControllerBase
         CancellationToken cancellationToken)
     {
         var buyerId = BuyerAccountId;
-        var order = await GetPaymentContextAsync(
-            buyerId,
-            orderId,
-            cancellationToken);
+        var order = await GetPaymentContextAsync(buyerId, orderId, cancellationToken);
         if (order is null)
         {
-            return NotFound(new ProcessPaymentResponse(
-                false,
-                "Užsakymas nerastas.",
-                null,
-                false,
-                false));
+            return NotFound(new ProcessPaymentResponse(false, "Užsakymas nerastas.", null, false, false));
         }
 
         if (order.Status != "Nesumokėtas" ||
@@ -281,18 +286,11 @@ public sealed class OrdersController : ControllerBase
             order.Discount < 0)
         {
             return Conflict(new ProcessPaymentResponse(
-                false,
-                "Šio užsakymo apmokėti negalima.",
-                null,
-                false,
-                false));
+                false, "Šio užsakymo apmokėti negalima.", null, false, false));
         }
 
         var addressId = await SaveDeliveryAddressAsync(
-            buyerId,
-            orderId,
-            request,
-            cancellationToken);
+            buyerId, orderId, request, cancellationToken);
         if (addressId is null)
         {
             return Conflict(new ProcessPaymentResponse(
@@ -332,9 +330,8 @@ public sealed class OrdersController : ControllerBase
                     order.LastName,
                     order.Email),
                 cancellationToken);
-            payment = await paymentResponse.Content
-                .ReadFromJsonAsync<MockPaymentResponse>(cancellationToken);
-
+            payment = await paymentResponse.Content.ReadFromJsonAsync<MockPaymentResponse>(
+                cancellationToken);
             if (!paymentResponse.IsSuccessStatusCode || payment?.Success != true)
             {
                 var message = payment?.Message ?? "Apmokėjimas atmestas.";
@@ -348,28 +345,15 @@ public sealed class OrdersController : ControllerBase
         catch (Exception exception) when (
             exception is HttpRequestException or JsonException)
         {
-            _logger.LogError(
-                exception,
-                "Could not process payment for order {OrderId}.",
-                orderId);
+            _logger.LogError(exception, "Could not process payment for order {OrderId}.", orderId);
             return StatusCode(StatusCodes.Status502BadGateway,
                 new ProcessPaymentResponse(
-                    false,
-                    "Nepavyko susisiekti su apmokėjimo sistema.",
-                    null,
-                    false,
-                    false));
+                    false, "Nepavyko susisiekti su apmokėjimo sistema.", null, false, false));
         }
 
-        if (!await MarkPaymentApprovedAsync(
-                buyerId,
-                orderId,
-                request.Bank,
-                cancellationToken))
+        if (!await MarkPaymentApprovedAsync(buyerId, orderId, request.Bank, cancellationToken))
         {
-            _logger.LogError(
-                "Payment succeeded but order {OrderId} could not be updated.",
-                orderId);
+            _logger.LogError("Payment succeeded but order {OrderId} could not be updated.", orderId);
             return StatusCode(StatusCodes.Status500InternalServerError,
                 new ProcessPaymentResponse(
                     false,
@@ -388,9 +372,8 @@ public sealed class OrdersController : ControllerBase
                     orderId.ToString(CultureInfo.InvariantCulture),
                     deliveryAddress),
                 cancellationToken);
-            shipment = await shipmentResponse.Content
-                .ReadFromJsonAsync<CreateShipmentResponse>(cancellationToken);
-
+            shipment = await shipmentResponse.Content.ReadFromJsonAsync<CreateShipmentResponse>(
+                cancellationToken);
             if (!shipmentResponse.IsSuccessStatusCode ||
                 shipment is not { Success: true, ShipmentCode: not null })
             {
@@ -400,12 +383,7 @@ public sealed class OrdersController : ControllerBase
                     "Payment succeeded but shipment ordering failed for order {OrderId}: {Message}",
                     orderId,
                     message);
-                return Ok(new ProcessPaymentResponse(
-                    true,
-                    message,
-                    null,
-                    true,
-                    false));
+                return Ok(new ProcessPaymentResponse(true, message, null, true, false));
             }
         }
         catch (Exception exception) when (
@@ -416,35 +394,20 @@ public sealed class OrdersController : ControllerBase
                 "Payment succeeded but shipment ordering failed for order {OrderId}.",
                 orderId);
             return Ok(new ProcessPaymentResponse(
-                true,
-                "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.",
-                null,
-                true,
-                false));
+                true, "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.", null, true, false));
         }
 
-        if (!await SaveShipmentCodeAsync(
-                orderId,
-                shipment.ShipmentCode,
-                cancellationToken))
+        if (!await SaveShipmentCodeAsync(orderId, shipment.ShipmentCode, cancellationToken))
         {
             _logger.LogError(
                 "Payment and shipment succeeded, but shipment code for order {OrderId} could not be saved.",
                 orderId);
             return Ok(new ProcessPaymentResponse(
-                true,
-                "Apmokėjimas pavyko, tačiau nepavyko išsaugoti siuntos kodo.",
-                null,
-                true,
-                false));
+                true, "Apmokėjimas pavyko, tačiau nepavyko išsaugoti siuntos kodo.", null, true, false));
         }
 
         return Ok(new ProcessPaymentResponse(
-            true,
-            "Apmokėjimas ir siuntos užsakymas sėkmingi.",
-            shipment.ShipmentCode,
-            true,
-            true));
+            true, "Apmokėjimas ir siuntos užsakymas sėkmingi.", shipment.ShipmentCode, true, true));
     }
 
     [HttpPost("shipping/status")]
@@ -479,8 +442,7 @@ public sealed class OrdersController : ControllerBase
             });
         }
 
-        if (notification.Status != "Delivered" &&
-            notification.Status != "Cancelled")
+        if (notification.Status != "Delivered" && notification.Status != "Cancelled")
         {
             return BadRequest(new ProblemDetails
             {
@@ -517,70 +479,45 @@ public sealed class OrdersController : ControllerBase
         };
     }
 
-    private async Task<IReadOnlyList<OrderSummaryResponse>> GetOrdersAsync(
-        int buyerId,
-        CancellationToken cancellationToken)
-    {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            SELECT Id, Sukurimo_data, Apmokejimo_data, Pristatymo_data, Busena,
-                   Prekiu_suma, Nuolaida, Bankas, Siuntos_kodas
-            FROM Uzsakymas
-            WHERE FK_Paskyra = @buyerId AND Busena <> 'Krepšelis'
-            ORDER BY Sukurimo_data DESC, Id DESC
-            """,
-            connection);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-
-        var orders = new List<OrderSummaryResponse>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            orders.Add(ReadSummary(reader));
-        }
-
-        return orders;
-    }
-
     private async Task<OrderResponse?> GetOrderAsync(
         int buyerId,
         int orderId,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        var header = await ReadOrderHeaderAsync(
-            connection,
-            buyerId,
-            orderId,
-            cancellationToken);
-        if (header is null)
+        var order = await _dbContext.Orders
+            .AsNoTracking()
+            .Include(x => x.Address)
+            .SingleOrDefaultAsync(
+                x => x.Id == orderId && x.BuyerId == buyerId,
+                cancellationToken);
+        if (order is null)
         {
             return null;
         }
 
-        var parts = await ReadOrderPartLinesAsync(
-            connection,
-            orderId,
-            header.CreationDate.UtcDateTime,
-            cancellationToken);
+        var parts = await ReadOrderPartLinesAsync(order.Id, order.CreatedAt, cancellationToken);
         var configurations = await ReadOrderConfigurationLinesAsync(
-            connection,
-            orderId,
-            header.CreationDate.UtcDateTime,
-            cancellationToken);
-
+            order.Id, order.CreatedAt, cancellationToken);
+        var address = order.Address is null
+            ? null
+            : new OrderAddressResponse(
+                order.Address.Country,
+                order.Address.City,
+                order.Address.Street,
+                order.Address.HouseNumber,
+                order.Address.ApartmentNumber,
+                order.Address.PostalCode);
         return new OrderResponse(
-            header.Id,
-            header.CreationDate,
-            header.PaymentDate,
-            header.DeliveryDate,
-            header.Status,
-            header.ProductSum,
-            header.Discount,
-            header.Bank,
-            header.ShipmentCode,
-            header.Address,
+            order.Id,
+            ToDateTimeOffset(order.CreatedAt),
+            ToDateTimeOffset(order.PaidAt),
+            ToDateTimeOffset(order.DeliveredAt),
+            order.Status,
+            ToDecimal(order.ProductSum),
+            ToDecimal(order.Discount),
+            order.Bank,
+            order.ShipmentCode,
+            address,
             parts,
             configurations);
     }
@@ -590,50 +527,34 @@ public sealed class OrdersController : ControllerBase
         int quantity,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            SELECT p.Pavadinimas, p.Sandelio_kiekis, k.Kaina,
-                   COALESCE((
-                       SELECT a.Procentai
-                       FROM Akcija a
-                       WHERE a.FK_Kompiuterio_dalis = p.Id
-                         AND UTC_TIMESTAMP() BETWEEN a.Pradzios_data AND a.Pabaigos_data
-                       ORDER BY a.Pradzios_data DESC, a.Id DESC
-                       LIMIT 1
-                   ), 0)
-            FROM Kompiuterio_dalis p
-            JOIN Kaina k ON k.FK_Kompiuterio_dalis = p.Id
-            WHERE p.Id = @partId
-            ORDER BY k.Nustatymo_data DESC, k.Id DESC
-            LIMIT 1
-            """,
-            connection);
-        command.Parameters.AddWithValue("@partId", partId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
+        var part = await _dbContext.Parts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == partId, cancellationToken);
+        if (part is null)
         {
             return null;
         }
 
-        var unitPrice = ToDecimal(reader.GetValue(2));
-        var discountPercent = ToDecimal(reader.GetValue(3));
-        var productSum = unitPrice * quantity;
-        var discount = Math.Round(
-            productSum * discountPercent / 100m,
-            2,
-            MidpointRounding.AwayFromZero);
+        var price = await GetLatestPriceAsync(partId, cancellationToken);
+        if (price is null)
+        {
+            return null;
+        }
 
+        var discountPercent = await GetActivePromotionPercentAsync(
+            partId, DateTime.UtcNow, cancellationToken);
+        var unitPrice = price.Value;
+        var productSum = unitPrice * quantity;
         return new CartItemResponse(
             partId,
             "part",
-            reader.GetString(0),
+            part.Name,
             quantity,
             unitPrice,
             discountPercent,
             productSum,
-            discount,
-            reader.GetInt32(1));
+            CalculateDiscount(productSum, discountPercent),
+            part.StockQuantity);
     }
 
     private async Task<CartItemResponse?> GetCartConfigurationAsync(
@@ -641,23 +562,14 @@ public sealed class OrdersController : ControllerBase
         int quantity,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         var pricing = await ReadConfigurationPricingAsync(
-            connection,
-            configurationId,
-            DateTime.UtcNow,
-            transaction: null,
-            cancellationToken);
+            configurationId, DateTime.UtcNow, cancellationToken);
         if (pricing is null)
         {
             return null;
         }
 
         var productSum = pricing.UnitPrice * quantity;
-        var discount = Math.Round(
-            productSum * pricing.DiscountPercent / 100m,
-            2,
-            MidpointRounding.AwayFromZero);
         return new CartItemResponse(
             configurationId,
             "configuration",
@@ -666,7 +578,7 @@ public sealed class OrdersController : ControllerBase
             pricing.UnitPrice,
             pricing.DiscountPercent,
             productSum,
-            discount,
+            CalculateDiscount(productSum, pricing.DiscountPercent),
             null);
     }
 
@@ -675,179 +587,138 @@ public sealed class OrdersController : ControllerBase
         CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        await using (var buyerCommand = new MySqlCommand(
-            """
-            SELECT COUNT(*)
-            FROM Paskyra
-            WHERE Id = @buyerId AND Role = 'Pirkėjas' AND Uzblokuota = 0
-            """,
-            connection,
-            transaction))
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
+        var buyerExists = await _dbContext.Accounts.AnyAsync(
+            x => x.Id == buyerId && x.Role == "Pirkėjas" && !x.IsBlocked,
+            cancellationToken);
+        if (!buyerExists)
         {
-            buyerCommand.Parameters.AddWithValue("@buyerId", buyerId);
-            if (Convert.ToInt32(
-                    await buyerCommand.ExecuteScalarAsync(cancellationToken),
-                    CultureInfo.InvariantCulture) == 0)
-            {
-                throw new InvalidOperationException(
-                    $"Authenticated buyer account {buyerId} is missing, blocked, or not a buyer.");
-            }
+            throw new InvalidOperationException(
+                $"Authenticated buyer account {buyerId} is missing, blocked, or not a buyer.");
         }
 
         var creationDate = DateTime.UtcNow;
-        var preparedItems = new List<CreateOrderItemRequest>(request.Items.Count);
+        var preparedItems = new List<PreparedOrderItem>(request.Items.Count);
         decimal productSum = 0;
         decimal discount = 0;
-
         foreach (var item in request.Items)
         {
             decimal unitPrice;
             decimal discountPercent;
             if (item.Type == "part")
             {
+                var part = await _dbContext.Parts
+                    .SingleOrDefaultAsync(x => x.Id == item.Id, cancellationToken);
+                if (part is null)
+                {
+                    return new CreateOrderResult(null, CreateOrderFailure.PartNotFound);
+                }
+
                 var pricing = await ReadCurrentPartPricingAsync(
-                    connection,
-                    item.Id,
-                    creationDate,
-                    transaction,
-                    cancellationToken);
+                    part, creationDate, cancellationToken);
                 if (pricing is null)
                 {
-                    var exists = await ExistsAsync(
-                        connection,
-                        "SELECT COUNT(*) FROM Kompiuterio_dalis WHERE Id = @id",
-                        item.Id,
-                        transaction,
-                        cancellationToken);
-                    await transaction.RollbackAsync(cancellationToken);
-                    return new CreateOrderResult(
-                        null,
-                        exists ? CreateOrderFailure.PartHasNoPrice : CreateOrderFailure.PartNotFound);
+                    return new CreateOrderResult(null, CreateOrderFailure.PartHasNoPrice);
                 }
+
                 if (pricing.StockQuantity < item.Quantity)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
                     return new CreateOrderResult(null, CreateOrderFailure.InsufficientStock);
                 }
+
                 unitPrice = pricing.UnitPrice;
                 discountPercent = pricing.DiscountPercent;
             }
             else if (item.Type == "configuration")
             {
                 var pricing = await ReadConfigurationPricingAsync(
-                    connection,
-                    item.Id,
-                    creationDate,
-                    transaction,
-                    cancellationToken);
+                    item.Id, creationDate, cancellationToken);
                 if (pricing is null)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
                     return new CreateOrderResult(null, CreateOrderFailure.ConfigurationNotFound);
                 }
+
                 unitPrice = pricing.UnitPrice;
                 discountPercent = pricing.DiscountPercent;
             }
             else
             {
-                await transaction.RollbackAsync(cancellationToken);
                 return new CreateOrderResult(null, CreateOrderFailure.PartNotFound);
             }
 
-            var lineProductSum = unitPrice * item.Quantity;
-            productSum += lineProductSum;
-            discount += CalculateDiscount(lineProductSum, discountPercent);
-            preparedItems.Add(item);
+            var itemSum = unitPrice * item.Quantity;
+            productSum += itemSum;
+            discount += CalculateDiscount(itemSum, discountPercent);
+            preparedItems.Add(new PreparedOrderItem(item, unitPrice, discountPercent));
         }
 
-        await using var orderCommand = new MySqlCommand(
-            """
-            INSERT INTO Uzsakymas
-                (Sukurimo_data, Apmokejimo_data, Pristatymo_data, Busena,
-                 Prekiu_suma, Nuolaida, Bankas, Siuntos_kodas, FK_Paskyra, FK_Adresas)
-            VALUES
-                (@createdAt, NULL, NULL, 'Nesumokėtas',
-                 @productSum, @discount, NULL, NULL, @buyerId, NULL)
-            """,
-            connection,
-            transaction);
-        orderCommand.Parameters.AddWithValue("@createdAt", creationDate);
-        orderCommand.Parameters.AddWithValue("@productSum", productSum);
-        orderCommand.Parameters.AddWithValue("@discount", discount);
-        orderCommand.Parameters.AddWithValue("@buyerId", buyerId);
-        await orderCommand.ExecuteNonQueryAsync(cancellationToken);
-        var orderId = checked((int)orderCommand.LastInsertedId);
-
+        var order = new OrderEntity
+        {
+            CreatedAt = creationDate,
+            Status = "Nesumokėtas",
+            ProductSum = (double)productSum,
+            Discount = (double)discount,
+            BuyerId = buyerId
+        };
+        _dbContext.Orders.Add(order);
         foreach (var preparedItem in preparedItems)
         {
-            if (preparedItem.Type == "part")
+            if (preparedItem.Request.Type == "part")
             {
-                await using var lineCommand = new MySqlCommand(
-                    """
-                    INSERT INTO Uzsakyta_dalis (Kiekis, FK_Uzsakymas, FK_Kompiuterio_dalis)
-                    VALUES (@quantity, @orderId, @itemId)
-                    """,
-                    connection,
-                    transaction);
-                lineCommand.Parameters.AddWithValue("@quantity", preparedItem.Quantity);
-                lineCommand.Parameters.AddWithValue("@orderId", orderId);
-                lineCommand.Parameters.AddWithValue("@itemId", preparedItem.Id);
-                await lineCommand.ExecuteNonQueryAsync(cancellationToken);
+                _dbContext.OrderParts.Add(new OrderPartEntity
+                {
+                    Quantity = preparedItem.Request.Quantity,
+                    Order = order,
+                    PartId = preparedItem.Request.Id
+                });
             }
             else
             {
-                await using var lineCommand = new MySqlCommand(
-                    """
-                    INSERT INTO Uzsakyta_komplektacija
-                        (Kiekis, FK_Uzsakymas, FK_Komplektacija)
-                    VALUES (@quantity, @orderId, @itemId)
-                    """,
-                    connection,
-                    transaction);
-                lineCommand.Parameters.AddWithValue("@quantity", preparedItem.Quantity);
-                lineCommand.Parameters.AddWithValue("@orderId", orderId);
-                lineCommand.Parameters.AddWithValue("@itemId", preparedItem.Id);
-                await lineCommand.ExecuteNonQueryAsync(cancellationToken);
+                _dbContext.OrderConfigurations.Add(new OrderConfigurationEntity
+                {
+                    Quantity = preparedItem.Request.Quantity,
+                    Order = order,
+                    ConfigurationId = preparedItem.Request.Id
+                });
             }
         }
 
+        await _dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        var order = await GetOrderAsync(buyerId, orderId, cancellationToken);
-        return new CreateOrderResult(order, null);
+        var response = await GetOrderAsync(buyerId, order.Id, cancellationToken);
+        return new CreateOrderResult(response, null);
     }
+
     private async Task<PaymentOrderContext?> GetPaymentContextAsync(
         int buyerId,
         int orderId,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            SELECT o.Busena, o.Prekiu_suma, o.Nuolaida,
-                   p.Vardas, p.Pavarde, p.El_Pastas
-            FROM Uzsakymas o
-            JOIN Paskyra p ON p.Id = o.FK_Paskyra
-            WHERE o.Id = @orderId AND o.FK_Paskyra = @buyerId
-            """,
-            connection);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new PaymentOrderContext(
-            reader.GetString(0),
-            ToDecimal(reader.GetValue(1)),
-            ToDecimal(reader.GetValue(2)),
-            reader.GetString(3),
-            reader.GetString(4),
-            reader.GetString(5));
+        var context = await (
+            from order in _dbContext.Orders.AsNoTracking()
+            join buyer in _dbContext.Accounts.AsNoTracking()
+                on order.BuyerId equals buyer.Id
+            where order.Id == orderId && order.BuyerId == buyerId
+            select new
+            {
+                order.Status,
+                order.ProductSum,
+                order.Discount,
+                buyer.FirstName,
+                buyer.LastName,
+                buyer.Email
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return context is null
+            ? null
+            : new PaymentOrderContext(
+                context.Status,
+                ToDecimal(context.ProductSum),
+                ToDecimal(context.Discount),
+                context.FirstName,
+                context.LastName,
+                context.Email);
     }
 
     private async Task<int?> SaveDeliveryAddressAsync(
@@ -856,85 +727,34 @@ public sealed class OrdersController : ControllerBase
         ProcessPaymentRequest request,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        int? addressId;
-        await using (var orderCommand = new MySqlCommand(
-            """
-            SELECT FK_Adresas
-            FROM Uzsakymas
-            WHERE Id = @orderId AND FK_Paskyra = @buyerId AND Busena = 'Nesumokėtas'
-            FOR UPDATE
-            """,
-            connection,
-            transaction))
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
+        var order = await _dbContext.Orders
+            .Include(x => x.Address)
+            .SingleOrDefaultAsync(
+                x => x.Id == orderId &&
+                     x.BuyerId == buyerId &&
+                     x.Status == "Nesumokėtas",
+                cancellationToken);
+        if (order is null)
         {
-            orderCommand.Parameters.AddWithValue("@orderId", orderId);
-            orderCommand.Parameters.AddWithValue("@buyerId", buyerId);
-            await using var reader = await orderCommand.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken))
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return null;
-            }
-
-            addressId = reader.IsDBNull(0)
-                ? null
-                : reader.GetInt32(0);
+            return null;
         }
 
-        if (addressId is int existingAddressId)
+        if (order.Address is null)
         {
-            await using var addressCommand = new MySqlCommand(
-                """
-                UPDATE Adresas
-                SET Salis = @country, Miestas = @city, Gatve = @street,
-                    Namo_numeris = @houseNumber, Buto_numeris = @apartmentNumber,
-                    Pasto_kodas = @postalCode
-                WHERE Id = @addressId
-                """,
-                connection,
-                transaction);
-            AddAddressParameters(addressCommand, request);
-            addressCommand.Parameters.AddWithValue("@addressId", existingAddressId);
-            await addressCommand.ExecuteNonQueryAsync(cancellationToken);
-        }
-        else
-        {
-            await using var addressCommand = new MySqlCommand(
-                """
-                INSERT INTO Adresas
-                    (Salis, Miestas, Gatve, Namo_numeris, Buto_numeris, Pasto_kodas)
-                VALUES
-                    (@country, @city, @street, @houseNumber, @apartmentNumber, @postalCode)
-                """,
-                connection,
-                transaction);
-            AddAddressParameters(addressCommand, request);
-            await addressCommand.ExecuteNonQueryAsync(cancellationToken);
-            addressId = checked((int)addressCommand.LastInsertedId);
-
-            await using var updateOrderCommand = new MySqlCommand(
-                """
-                UPDATE Uzsakymas
-                SET FK_Adresas = @addressId
-                WHERE Id = @orderId AND FK_Paskyra = @buyerId AND Busena = 'Nesumokėtas'
-                """,
-                connection,
-                transaction);
-            updateOrderCommand.Parameters.AddWithValue("@addressId", addressId.Value);
-            updateOrderCommand.Parameters.AddWithValue("@orderId", orderId);
-            updateOrderCommand.Parameters.AddWithValue("@buyerId", buyerId);
-            if (await updateOrderCommand.ExecuteNonQueryAsync(cancellationToken) != 1)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return null;
-            }
+            order.Address = new AddressEntity();
         }
 
+        order.Address.Country = request.Country;
+        order.Address.City = request.City;
+        order.Address.Street = request.Street;
+        order.Address.HouseNumber = request.HouseNumber;
+        order.Address.ApartmentNumber = request.ApartmentNumber;
+        order.Address.PostalCode = request.PostalCode;
+        await _dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return addressId;
+        return order.Address.Id;
     }
 
     private async Task<bool> MarkPaymentApprovedAsync(
@@ -943,21 +763,19 @@ public sealed class OrdersController : ControllerBase
         string bank,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            UPDATE Uzsakymas
-            SET Busena = 'Sumokėtas', Apmokejimo_data = @paymentDate,
-                Bankas = @bank, Siuntos_kodas = NULL
-            WHERE Id = @orderId AND FK_Paskyra = @buyerId
-              AND Busena = 'Nesumokėtas' AND FK_Adresas IS NOT NULL
-            """,
-            connection);
-        command.Parameters.AddWithValue("@paymentDate", DateTime.UtcNow);
-        command.Parameters.AddWithValue("@bank", bank);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+        var paymentDate = DateTime.UtcNow;
+        return await _dbContext.Orders
+            .Where(x => x.Id == orderId &&
+                        x.BuyerId == buyerId &&
+                        x.Status == "Nesumokėtas" &&
+                        x.AddressId != null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Status, "Sumokėtas")
+                    .SetProperty(x => x.PaidAt, paymentDate)
+                    .SetProperty(x => x.Bank, bank)
+                    .SetProperty(x => x.ShipmentCode, (string?)null),
+                cancellationToken) == 1;
     }
 
     private async Task<bool> SaveShipmentCodeAsync(
@@ -965,44 +783,11 @@ public sealed class OrdersController : ControllerBase
         string shipmentCode,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            UPDATE Uzsakymas
-            SET Siuntos_kodas = @shipmentCode
-            WHERE Id = @orderId AND Busena = 'Sumokėtas'
-            """,
-            connection);
-        command.Parameters.AddWithValue("@shipmentCode", shipmentCode);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
-    }
-
-    private async Task<OrderCancellationContext?> GetOrderCancellationContextAsync(
-        int buyerId,
-        int orderId,
-        CancellationToken cancellationToken)
-    {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            SELECT Busena, Siuntos_kodas, Pristatymo_data
-            FROM Uzsakymas
-            WHERE Id = @orderId AND FK_Paskyra = @buyerId
-            """,
-            connection);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new OrderCancellationContext(
-            reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
-            ReadNullableDate(reader, 2));
+        return await _dbContext.Orders
+            .Where(x => x.Id == orderId && x.Status == "Sumokėtas")
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(x => x.ShipmentCode, shipmentCode),
+                cancellationToken) == 1;
     }
 
     private async Task<OrderMutationResult> CancelOrderAsync(
@@ -1010,24 +795,22 @@ public sealed class OrdersController : ControllerBase
         int orderId,
         CancellationToken cancellationToken)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            UPDATE Uzsakymas
-            SET Busena = 'Atšauktas'
-            WHERE Id = @orderId AND FK_Paskyra = @buyerId
-              AND Busena IN ('Nesumokėtas', 'Sumokėtas')
-              AND Pristatymo_data IS NULL
-            """,
-            connection);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-        if (await command.ExecuteNonQueryAsync(cancellationToken) == 1)
+        var updated = await _dbContext.Orders
+            .Where(x => x.Id == orderId &&
+                        x.BuyerId == buyerId &&
+                        (x.Status == "Nesumokėtas" || x.Status == "Sumokėtas") &&
+                        x.DeliveredAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(x => x.Status, "Atšauktas"),
+                cancellationToken);
+        if (updated == 1)
         {
             return OrderMutationResult.Success;
         }
 
-        return await OrderExistsAsync(connection, buyerId, orderId, cancellationToken)
+        return await _dbContext.Orders.AnyAsync(
+            x => x.Id == orderId && x.BuyerId == buyerId,
+            cancellationToken)
             ? OrderMutationResult.InvalidState
             : OrderMutationResult.NotFound;
     }
@@ -1038,392 +821,244 @@ public sealed class OrdersController : ControllerBase
         DateTime timestamp,
         CancellationToken cancellationToken)
     {
-        var newStatus = status == "Delivered" ? "Pristatytas" : "Atšauktas";
-        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = new MySqlCommand(
-            """
-            UPDATE Uzsakymas
-            SET Busena = @status,
-                Pristatymo_data = CASE WHEN @isDelivered = 1 THEN @deliveryDate ELSE Pristatymo_data END
-            WHERE Siuntos_kodas = @shipmentCode AND Busena = 'Sumokėtas'
-            """,
-            connection);
-        command.Parameters.AddWithValue("@status", newStatus);
-        command.Parameters.AddWithValue("@isDelivered", status == "Delivered" ? 1 : 0);
-        command.Parameters.AddWithValue("@deliveryDate", timestamp.ToUniversalTime());
-        command.Parameters.AddWithValue("@shipmentCode", shipmentCode);
-        if (await command.ExecuteNonQueryAsync(cancellationToken) == 1)
+        var delivered = status == "Delivered";
+        var deliveryDate = timestamp.ToUniversalTime();
+        var updated = await _dbContext.Orders
+            .Where(x => x.ShipmentCode == shipmentCode && x.Status == "Sumokėtas")
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Status, delivered ? "Pristatytas" : "Atšauktas")
+                    .SetProperty(
+                        x => x.DeliveredAt,
+                        x => delivered ? deliveryDate : x.DeliveredAt),
+                cancellationToken);
+        if (updated == 1)
         {
             return OrderMutationResult.Success;
         }
 
-        await using var existsCommand = new MySqlCommand(
-            "SELECT COUNT(*) FROM Uzsakymas WHERE Siuntos_kodas = @shipmentCode",
-            connection);
-        existsCommand.Parameters.AddWithValue("@shipmentCode", shipmentCode);
-        return Convert.ToInt32(
-                await existsCommand.ExecuteScalarAsync(cancellationToken),
-                CultureInfo.InvariantCulture) > 0
+        return await _dbContext.Orders.AnyAsync(
+            x => x.ShipmentCode == shipmentCode,
+            cancellationToken)
             ? OrderMutationResult.InvalidState
             : OrderMutationResult.NotFound;
     }
 
-    private static async Task<OrderHeader?> ReadOrderHeaderAsync(
-        MySqlConnection connection,
-        int buyerId,
-        int orderId,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new MySqlCommand(
-            """
-            SELECT o.Id, o.Sukurimo_data, o.Apmokejimo_data, o.Pristatymo_data,
-                   o.Busena, o.Prekiu_suma, o.Nuolaida, o.Bankas, o.Siuntos_kodas,
-                   a.Id, a.Salis, a.Miestas, a.Gatve, a.Namo_numeris,
-                   a.Buto_numeris, a.Pasto_kodas
-            FROM Uzsakymas o
-            LEFT JOIN Adresas a ON a.Id = o.FK_Adresas
-            WHERE o.Id = @orderId AND o.FK_Paskyra = @buyerId
-            """,
-            connection);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        OrderAddressResponse? address = reader.IsDBNull(9)
-            ? null
-            : new OrderAddressResponse(
-                reader.GetString(10),
-                reader.GetString(11),
-                reader.GetString(12),
-                reader.IsDBNull(13) ? null : reader.GetString(13),
-                reader.IsDBNull(14) ? null : reader.GetString(14),
-                reader.GetString(15));
-
-        return new OrderHeader(
-            reader.GetInt32(0),
-            ToDateTimeOffset(reader.GetDateTime(1)),
-            ReadNullableDate(reader, 2),
-            ReadNullableDate(reader, 3),
-            reader.GetString(4),
-            ToDecimal(reader.GetValue(5)),
-            ToDecimal(reader.GetValue(6)),
-            reader.IsDBNull(7) ? null : reader.GetString(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8),
-            address);
-    }
-
-    private static async Task<IReadOnlyList<OrderLineResponse>> ReadOrderPartLinesAsync(
-        MySqlConnection connection,
+    private async Task<IReadOnlyList<OrderLineResponse>> ReadOrderPartLinesAsync(
         int orderId,
         DateTime creationDate,
         CancellationToken cancellationToken)
     {
-        var lines = new List<OrderLineResponse>();
-        await using var command = new MySqlCommand(
-            """
-            SELECT part.Id, part.Pavadinimas, line.Kiekis,
-                   COALESCE(
-                       (SELECT price.Kaina
-                        FROM Kaina price
-                        WHERE price.FK_Kompiuterio_dalis = part.Id
-                          AND price.Nustatymo_data <= @creationDate
-                        ORDER BY price.Nustatymo_data DESC, price.Id DESC
-                        LIMIT 1),
-                       (SELECT currentPrice.Kaina
-                        FROM Kaina currentPrice
-                        WHERE currentPrice.FK_Kompiuterio_dalis = part.Id
-                        ORDER BY currentPrice.Nustatymo_data DESC, currentPrice.Id DESC
-                        LIMIT 1),
-                       0
-                   ) AS UnitPrice,
-                   COALESCE(
-                       (SELECT promotion.Procentai
-                        FROM Akcija promotion
-                        WHERE promotion.FK_Kompiuterio_dalis = part.Id
-                          AND @creationDate BETWEEN promotion.Pradzios_data AND promotion.Pabaigos_data
-                        ORDER BY promotion.Pradzios_data DESC, promotion.Id DESC
-                        LIMIT 1),
-                       (SELECT currentPromotion.Procentai
-                        FROM Akcija currentPromotion
-                        WHERE currentPromotion.FK_Kompiuterio_dalis = part.Id
-                          AND UTC_TIMESTAMP() BETWEEN currentPromotion.Pradzios_data AND currentPromotion.Pabaigos_data
-                        ORDER BY currentPromotion.Pradzios_data DESC, currentPromotion.Id DESC
-                        LIMIT 1),
-                       0
-                   ) AS DiscountPercent
-            FROM Uzsakyta_dalis line
-            JOIN Kompiuterio_dalis part ON part.Id = line.FK_Kompiuterio_dalis
-            WHERE line.FK_Uzsakymas = @orderId
-            """,
-            connection);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@creationDate", creationDate);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        var lines = await _dbContext.OrderParts
+            .AsNoTracking()
+            .Where(x => x.OrderId == orderId)
+            .Include(x => x.Part)
+            .ToListAsync(cancellationToken);
+        var responses = new List<OrderLineResponse>(lines.Count);
+        foreach (var line in lines)
         {
-            var quantity = reader.GetInt32(2);
-            var unitPrice = ToDecimal(reader.GetValue(3));
-            var discountPercent = ToDecimal(reader.GetValue(4));
-            var productSum = unitPrice * quantity;
-            var discount = Math.Round(
-                productSum * discountPercent / 100m,
-                2,
-                MidpointRounding.AwayFromZero);
-            lines.Add(new OrderLineResponse(
-                reader.GetInt32(0),
-                reader.GetString(1),
-                quantity,
+            var unitPrice = await GetPriceAtAsync(
+                line.PartId, creationDate, cancellationToken) ?? 0m;
+            var discountPercent = await GetPromotionAtAsync(
+                line.PartId, creationDate, cancellationToken);
+            var productSum = unitPrice * line.Quantity;
+            responses.Add(new OrderLineResponse(
+                line.Part.Id,
+                line.Part.Name,
+                line.Quantity,
                 unitPrice,
                 discountPercent,
                 productSum,
-                discount));
+                CalculateDiscount(productSum, discountPercent)));
         }
 
-        return lines;
+        return responses;
     }
 
-    private static async Task<IReadOnlyList<OrderLineResponse>> ReadOrderConfigurationLinesAsync(
-        MySqlConnection connection,
+    private async Task<IReadOnlyList<OrderLineResponse>> ReadOrderConfigurationLinesAsync(
         int orderId,
         DateTime creationDate,
         CancellationToken cancellationToken)
     {
-        var seeds = new List<(int Id, int Quantity)>();
-        await using (var command = new MySqlCommand(
-            """
-            SELECT configuration.Id, line.Kiekis
-            FROM Uzsakyta_komplektacija line
-            JOIN Komplektacija configuration ON configuration.Id = line.FK_Komplektacija
-            WHERE line.FK_Uzsakymas = @orderId
-            """,
-            connection))
-        {
-            command.Parameters.AddWithValue("@orderId", orderId);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                seeds.Add((reader.GetInt32(0), reader.GetInt32(1)));
-            }
-        }
-
-        var lines = new List<OrderLineResponse>(seeds.Count);
-        foreach (var seed in seeds)
+        var lines = await _dbContext.OrderConfigurations
+            .AsNoTracking()
+            .Where(x => x.OrderId == orderId)
+            .Include(x => x.Configuration)
+            .ToListAsync(cancellationToken);
+        var responses = new List<OrderLineResponse>(lines.Count);
+        foreach (var line in lines)
         {
             var pricing = await ReadConfigurationPricingAsync(
-                connection,
-                seed.Id,
-                creationDate,
-                transaction: null,
-                cancellationToken: cancellationToken);
-            var unitPrice = pricing?.UnitPrice ?? 0;
-            var discountPercent = pricing?.DiscountPercent ?? 0;
-            var productSum = unitPrice * seed.Quantity;
-            var lineDiscount = CalculateDiscount(productSum, discountPercent);
-            lines.Add(new OrderLineResponse(
-                seed.Id,
-                pricing?.Name ?? $"Komplektacija #{seed.Id}",
-                seed.Quantity,
+                line.ConfigurationId, creationDate, cancellationToken);
+            var unitPrice = pricing?.UnitPrice ?? 0m;
+            var discountPercent = pricing?.DiscountPercent ?? 0m;
+            var productSum = unitPrice * line.Quantity;
+            responses.Add(new OrderLineResponse(
+                line.Configuration.Id,
+                pricing?.Name ?? $"Komplektacija #{line.Configuration.Id}",
+                line.Quantity,
                 unitPrice,
                 discountPercent,
                 productSum,
-                lineDiscount));
+                CalculateDiscount(productSum, discountPercent)));
         }
 
-        return lines;
+        return responses;
     }
 
-    private static async Task<ConfigurationPricing?> ReadConfigurationPricingAsync(
-        MySqlConnection connection,
+    private async Task<ConfigurationPricing?> ReadConfigurationPricingAsync(
         int configurationId,
         DateTime effectiveDate,
-        MySqlTransaction? transaction,
         CancellationToken cancellationToken)
     {
-        string name;
-        decimal unitPrice;
-        await using (var configurationCommand = new MySqlCommand(
-            "SELECT Pavadinimas, Kaina FROM Komplektacija WHERE Id = @configurationId",
-            connection,
-            transaction))
-        {
-            configurationCommand.Parameters.AddWithValue("@configurationId", configurationId);
-            await using var reader = await configurationCommand.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken))
-            {
-                return null;
-            }
-            name = reader.GetString(0);
-            unitPrice = ToDecimal(reader.GetValue(1));
-        }
-
-        decimal componentGross = 0;
-        decimal componentDiscount = 0;
-        await using (var componentsCommand = new MySqlCommand(
-            """
-            SELECT component.Kiekis,
-                   COALESCE(
-                       (SELECT price.Kaina
-                        FROM Kaina price
-                        WHERE price.FK_Kompiuterio_dalis = component.FK_Kompiuterio_dalis
-                          AND price.Nustatymo_data <= @effectiveDate
-                        ORDER BY price.Nustatymo_data DESC, price.Id DESC
-                        LIMIT 1),
-                       (SELECT currentPrice.Kaina
-                        FROM Kaina currentPrice
-                        WHERE currentPrice.FK_Kompiuterio_dalis = component.FK_Kompiuterio_dalis
-                        ORDER BY currentPrice.Nustatymo_data DESC, currentPrice.Id DESC
-                        LIMIT 1),
-                       0
-                   ) AS UnitPrice,
-                   COALESCE(
-                       (SELECT promotion.Procentai
-                        FROM Akcija promotion
-                        WHERE promotion.FK_Kompiuterio_dalis = component.FK_Kompiuterio_dalis
-                          AND @effectiveDate BETWEEN promotion.Pradzios_data AND promotion.Pabaigos_data
-                        ORDER BY promotion.Pradzios_data DESC, promotion.Id DESC
-                        LIMIT 1),
-                       (SELECT currentPromotion.Procentai
-                        FROM Akcija currentPromotion
-                        WHERE currentPromotion.FK_Kompiuterio_dalis = component.FK_Kompiuterio_dalis
-                          AND UTC_TIMESTAMP() BETWEEN currentPromotion.Pradzios_data AND currentPromotion.Pabaigos_data
-                        ORDER BY currentPromotion.Pradzios_data DESC, currentPromotion.Id DESC
-                        LIMIT 1),
-                       0
-                   ) AS DiscountPercent
-            FROM Komplektacijos_dalis component
-            WHERE component.FK_Komplektacija = @configurationId
-            """,
-            connection,
-            transaction))
-        {
-            componentsCommand.Parameters.AddWithValue("@configurationId", configurationId);
-            componentsCommand.Parameters.AddWithValue("@effectiveDate", effectiveDate);
-            await using var reader = await componentsCommand.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                var lineGross = ToDecimal(reader.GetValue(1)) * reader.GetInt32(0);
-                componentGross += lineGross;
-                componentDiscount += CalculateDiscount(lineGross, ToDecimal(reader.GetValue(2)));
-            }
-        }
-
-        // The database has no configuration-specific price or promotion history.
-        // Use the stored configuration price and derive its promotion from its parts.
-        var discountPercent = unitPrice > 0 && componentGross > 0
-            ? Math.Min(componentDiscount / unitPrice * 100m, 100m)
-            : 0;
-        return new ConfigurationPricing(name, unitPrice, discountPercent);
-    }
-
-    private static async Task<PartPricing?> ReadCurrentPartPricingAsync(
-        MySqlConnection connection,
-        int partId,
-        DateTime effectiveDate,
-        MySqlTransaction transaction,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new MySqlCommand(
-            """
-            SELECT part.Sandelio_kiekis,
-                   COALESCE(
-                       (SELECT price.Kaina
-                        FROM Kaina price
-                        WHERE price.FK_Kompiuterio_dalis = part.Id
-                          AND price.Nustatymo_data <= @effectiveDate
-                        ORDER BY price.Nustatymo_data DESC, price.Id DESC
-                        LIMIT 1),
-                       (SELECT currentPrice.Kaina
-                        FROM Kaina currentPrice
-                        WHERE currentPrice.FK_Kompiuterio_dalis = part.Id
-                        ORDER BY currentPrice.Nustatymo_data DESC, currentPrice.Id DESC
-                        LIMIT 1),
-                       0
-                   ) AS UnitPrice,
-                   COALESCE((
-                       SELECT promotion.Procentai
-                       FROM Akcija promotion
-                       WHERE promotion.FK_Kompiuterio_dalis = part.Id
-                         AND @effectiveDate BETWEEN promotion.Pradzios_data AND promotion.Pabaigos_data
-                       ORDER BY promotion.Pradzios_data DESC, promotion.Id DESC
-                       LIMIT 1
-                   ), 0) AS DiscountPercent
-            FROM Kompiuterio_dalis part
-            WHERE part.Id = @partId
-            FOR UPDATE
-            """,
-            connection,
-            transaction);
-        command.Parameters.AddWithValue("@partId", partId);
-        command.Parameters.AddWithValue("@effectiveDate", effectiveDate);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
+        var configuration = await _dbContext.Configurations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == configurationId, cancellationToken);
+        if (configuration is null)
         {
             return null;
         }
-        var unitPrice = ToDecimal(reader.GetValue(1));
-        return unitPrice <= 0
-            ? null
-            : new PartPricing(reader.GetInt32(0), unitPrice, ToDecimal(reader.GetValue(2)));
+
+        var components = await _dbContext.ConfigurationParts
+            .AsNoTracking()
+            .Where(x => x.ConfigurationId == configurationId)
+            .ToListAsync(cancellationToken);
+        decimal componentGross = 0;
+        decimal componentDiscount = 0;
+        foreach (var component in components)
+        {
+            var componentPrice = await GetPriceAtAsync(
+                component.PartId, effectiveDate, cancellationToken) ?? 0m;
+            var componentDiscountPercent = await GetPromotionAtAsync(
+                component.PartId, effectiveDate, cancellationToken);
+            var lineGross = componentPrice * component.Quantity;
+            componentGross += lineGross;
+            componentDiscount += CalculateDiscount(lineGross, componentDiscountPercent);
+        }
+
+        var unitPrice = ToDecimal(configuration.Price);
+        var discountPercent = unitPrice > 0 && componentGross > 0
+            ? Math.Min(componentDiscount / unitPrice * 100m, 100m)
+            : 0m;
+        return new ConfigurationPricing(configuration.Name, unitPrice, discountPercent);
     }
 
-    private static async Task<bool> ExistsAsync(
-        MySqlConnection connection,
-        string sql,
-        int id,
-        MySqlTransaction transaction,
+    private async Task<PartPricing?> ReadCurrentPartPricingAsync(
+        PartEntity part,
+        DateTime effectiveDate,
         CancellationToken cancellationToken)
     {
-        await using var command = new MySqlCommand(sql, connection, transaction);
-        command.Parameters.AddWithValue("@id", id);
-        return Convert.ToInt32(
-            await command.ExecuteScalarAsync(cancellationToken),
-            CultureInfo.InvariantCulture) > 0;
+        var price = await GetPriceAtAsync(part.Id, effectiveDate, cancellationToken);
+        if (price is null || price <= 0m)
+        {
+            return null;
+        }
+
+        return new PartPricing(
+            part.StockQuantity,
+            price.Value,
+            await GetPromotionAtAsync(part.Id, effectiveDate, cancellationToken));
+    }
+
+    private async Task<decimal?> GetPriceAtAsync(
+        int partId,
+        DateTime effectiveDate,
+        CancellationToken cancellationToken)
+    {
+        var historicalPrice = await _dbContext.PartPrices
+            .AsNoTracking()
+            .Where(x => x.PartId == partId && x.SetAt <= effectiveDate)
+            .OrderByDescending(x => x.SetAt)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (double?)x.Price)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (historicalPrice is not null)
+        {
+            return ToDecimal(historicalPrice.Value);
+        }
+
+        return await GetLatestPriceAsync(partId, cancellationToken);
+    }
+
+    private async Task<decimal?> GetLatestPriceAsync(
+        int partId,
+        CancellationToken cancellationToken)
+    {
+        var price = await _dbContext.PartPrices
+            .AsNoTracking()
+            .Where(x => x.PartId == partId)
+            .OrderByDescending(x => x.SetAt)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (double?)x.Price)
+            .FirstOrDefaultAsync(cancellationToken);
+        return price is null ? null : ToDecimal(price.Value);
+    }
+
+    private async Task<decimal> GetPromotionAtAsync(
+        int partId,
+        DateTime effectiveDate,
+        CancellationToken cancellationToken)
+    {
+        var promotion = await _dbContext.Promotions
+            .AsNoTracking()
+            .Where(x => x.PartId == partId &&
+                        x.StartsAt <= effectiveDate &&
+                        x.EndsAt >= effectiveDate)
+            .OrderByDescending(x => x.StartsAt)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (double?)x.Percent)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (promotion is not null)
+        {
+            return ToDecimal(promotion.Value);
+        }
+
+        var now = DateTime.UtcNow;
+        var currentPromotion = await _dbContext.Promotions
+            .AsNoTracking()
+            .Where(x => x.PartId == partId && x.StartsAt <= now && x.EndsAt >= now)
+            .OrderByDescending(x => x.StartsAt)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (double?)x.Percent)
+            .FirstOrDefaultAsync(cancellationToken);
+        return currentPromotion is null ? 0m : ToDecimal(currentPromotion.Value);
+    }
+
+    private async Task<decimal> GetActivePromotionPercentAsync(
+        int partId,
+        DateTime effectiveDate,
+        CancellationToken cancellationToken)
+    {
+        var promotion = await _dbContext.Promotions
+            .AsNoTracking()
+            .Where(x => x.PartId == partId &&
+                        x.StartsAt <= effectiveDate &&
+                        x.EndsAt >= effectiveDate)
+            .OrderByDescending(x => x.StartsAt)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (double?)x.Percent)
+            .FirstOrDefaultAsync(cancellationToken);
+        return promotion is null ? 0m : ToDecimal(promotion.Value);
     }
 
     private static decimal CalculateDiscount(decimal productSum, decimal discountPercent) =>
         Math.Round(productSum * discountPercent / 100m, 2, MidpointRounding.AwayFromZero);
-    private static async Task<bool> OrderExistsAsync(
-        MySqlConnection connection,
-        int buyerId,
-        int orderId,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new MySqlCommand(
-            "SELECT COUNT(*) FROM Uzsakymas WHERE Id = @orderId AND FK_Paskyra = @buyerId",
-            connection);
-        command.Parameters.AddWithValue("@orderId", orderId);
-        command.Parameters.AddWithValue("@buyerId", buyerId);
-        return Convert.ToInt32(
-            await command.ExecuteScalarAsync(cancellationToken),
-            CultureInfo.InvariantCulture) > 0;
-    }
 
-    private static OrderSummaryResponse ReadSummary(MySqlDataReader reader) =>
-        new(
-            reader.GetInt32(0),
-            ToDateTimeOffset(reader.GetDateTime(1)),
-            ReadNullableDate(reader, 2),
-            ReadNullableDate(reader, 3),
-            reader.GetString(4),
-            ToDecimal(reader.GetValue(5)),
-            ToDecimal(reader.GetValue(6)),
-            reader.IsDBNull(7) ? null : reader.GetString(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8));
-
-    private static DateTimeOffset? ReadNullableDate(MySqlDataReader reader, int ordinal) =>
-        reader.IsDBNull(ordinal)
+    private static DateTimeOffset? ToDateTimeOffset(DateTime? value) =>
+        value is null
             ? null
-            : ToDateTimeOffset(reader.GetDateTime(ordinal));
+            : new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc));
 
     private static DateTimeOffset ToDateTimeOffset(DateTime value) =>
         new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
-    private static decimal ToDecimal(object value) =>
+    private static decimal ToDecimal(double value) =>
         Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+
+    private sealed record PreparedOrderItem(
+        CreateOrderItemRequest Request,
+        decimal UnitPrice,
+        decimal DiscountPercent);
 
     private sealed record PartPricing(
         int StockQuantity,
@@ -1434,32 +1069,6 @@ public sealed class OrdersController : ControllerBase
         string Name,
         decimal UnitPrice,
         decimal DiscountPercent);
-
-    private static void AddAddressParameters(
-        MySqlCommand command,
-        ProcessPaymentRequest request)
-    {
-        command.Parameters.AddWithValue("@country", request.Country);
-        command.Parameters.AddWithValue("@city", request.City);
-        command.Parameters.AddWithValue("@street", request.Street);
-        command.Parameters.AddWithValue("@houseNumber", request.HouseNumber);
-        command.Parameters.AddWithValue(
-            "@apartmentNumber",
-            (object?)request.ApartmentNumber ?? DBNull.Value);
-        command.Parameters.AddWithValue("@postalCode", request.PostalCode);
-    }
-
-    private sealed record OrderHeader(
-        int Id,
-        DateTimeOffset CreationDate,
-        DateTimeOffset? PaymentDate,
-        DateTimeOffset? DeliveryDate,
-        string Status,
-        decimal ProductSum,
-        decimal Discount,
-        string? Bank,
-        string? ShipmentCode,
-        OrderAddressResponse? Address);
 
     private int BuyerAccountId => int.Parse(
         User.FindFirstValue(ClaimTypes.NameIdentifier)!,
