@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -14,7 +15,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
 {
     [HttpPost("register")]
     [AllowAnonymous]
-    [EndpointSummary("Register a new buyer account")]
+    [EndpointSummary("Register a new buyer or seller account")]
     [ProducesResponseType<AuthUserResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AuthUserResponse>> Register(
@@ -37,7 +38,8 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
             });
         }
 
-        await SignInAsync(result.User, cancellationToken);
+        // ALT [duomenys teisingi ir el. paštas laisvas]: the account is created but the
+        // user is not signed in; the page shows a success message and the login window.
         return Created("/api/auth/me", result.User);
     }
 
@@ -58,7 +60,9 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
                 ? StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
                 {
                     Title = "Paskyra užblokuota",
-                    Detail = "Susisiekite su administratoriumi dėl paskyros būsenos."
+                    Detail = result.BlockedUntil is DateTime until
+                        ? $"Jūsų paskyra užblokuota iki {until.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}. Dėl priežasčių susisiekite su administratoriumi."
+                        : "Jūsų paskyra užblokuota. Susisiekite su administratoriumi."
                 })
                 : Unauthorized(new ProblemDetails
                 {
@@ -67,7 +71,8 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
                 });
         }
 
-        await SignInAsync(result.User, cancellationToken);
+        // OPT [pažymėta „Prisiminti mane“]: a persistent cookie survives closing the browser.
+        await SignInAsync(result.User, cancellationToken, request.RememberMe);
         return Ok(result.User);
     }
 
@@ -88,6 +93,104 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return user is null ? Unauthorized() : Ok(user);
     }
 
+    [HttpGet("me/profile")]
+    [Authorize]
+    [EndpointSummary("Get the signed-in account's profile")]
+    [ProducesResponseType<ProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<ProfileResponse>> GetProfile(
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var accountId))
+        {
+            return Unauthorized();
+        }
+
+        var profile = await authService.GetProfileAsync(accountId, cancellationToken);
+        return profile is null ? Unauthorized() : Ok(profile);
+    }
+
+    [HttpGet("logout-check")]
+    [Authorize]
+    [EndpointSummary("Count the signed-in buyer's unpaid orders before logging out")]
+    [ProducesResponseType<LogoutCheckResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LogoutCheckResponse>> LogoutCheck(
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var accountId))
+        {
+            return Unauthorized();
+        }
+
+        var unpaid = await authService.GetUnpaidOrderCountAsync(accountId, cancellationToken);
+        return Ok(new LogoutCheckResponse(unpaid));
+    }
+
+    [HttpPut("me")]
+    [Authorize]
+    [EndpointSummary("Update the signed-in account's profile")]
+    [ProducesResponseType<AuthUserResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthUserResponse>> UpdateProfile(
+        UpdateProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var accountId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await authService.UpdateProfileAsync(accountId, request, cancellationToken);
+        if (result.Failure is not null)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Title = "Profilio išsaugoti nepavyko",
+                Detail = result.Failure == RegistrationFailure.UsernameTaken
+                    ? "Šis slapyvardis jau naudojamas."
+                    : "Šis el. paštas jau užregistruotas."
+            });
+        }
+
+        if (result.User is null)
+        {
+            return Unauthorized();
+        }
+
+        // Refresh the cookie so the new username and email are used straight away,
+        // keeping "Prisiminti mane" if it was chosen at login.
+        var current = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await SignInAsync(result.User, cancellationToken, current.Properties?.IsPersistent ?? false);
+        return Ok(result.User);
+    }
+
+    [HttpPut("me/password")]
+    [Authorize]
+    [EndpointSummary("Change the signed-in account's password")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ChangePassword(
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var accountId))
+        {
+            return Unauthorized();
+        }
+
+        return await authService.ChangePasswordAsync(accountId, request, cancellationToken) switch
+        {
+            PasswordChangeResult.Success => NoContent(),
+            PasswordChangeResult.WrongPassword => BadRequest(new ProblemDetails
+            {
+                Title = "Slaptažodžio pakeisti nepavyko",
+                Detail = "Dabartinis slaptažodis neteisingas."
+            }),
+            _ => Unauthorized()
+        };
+    }
+
     [HttpPost("logout")]
     [AllowAnonymous]
     [EndpointSummary("Sign out of the current account")]
@@ -101,7 +204,8 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
 
     private async Task SignInAsync(
         AuthUserResponse user,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isPersistent = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var identity = new ClaimsIdentity(
@@ -116,7 +220,12 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
             ClaimTypes.Role);
         await HttpContext.SignInAsync(
             CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identity));
+            new ClaimsPrincipal(identity),
+            new AuthenticationProperties
+            {
+                IsPersistent = isPersistent,
+                ExpiresUtc = isPersistent ? DateTimeOffset.UtcNow.AddDays(30) : null
+            });
     }
 
     private bool TryGetAccountId(out int accountId)

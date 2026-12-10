@@ -28,8 +28,10 @@ function RegisterPage() {
         lastName: formData.get('lastName'),
         email: formData.get('email'),
         password,
+        role: formData.get('role'),
       })
-      navigate('/', { replace: true })
+      // ALT [duomenys teisingi ir el. paštas laisvas]: success message in the login window.
+      navigate('/login', { replace: true, state: { registered: true } })
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Registracija nepavyko.')
     } finally {
@@ -77,6 +79,13 @@ function RegisterPage() {
           placeholder="vardas@example.com"
           autoComplete="email"
         />
+
+        <label htmlFor="role">Rolė</label>
+        <select id="role" name="role" required defaultValue="">
+          <option value="" disabled>Pasirinkite rolę</option>
+          <option value="Pirkėjas">Pirkėjas</option>
+          <option value="Pardavėjas">Pardavėjas</option>
+        </select>
 
         <FormField
           id="password"

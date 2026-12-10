@@ -1,9 +1,9 @@
-
 using MySqlConnector;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using PCBuilder.Authentication;
 using PCBuilder.Database;
+using PCBuilder.Data;
 using PCBuilder.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -12,6 +12,7 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddHttpClient();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -25,15 +26,32 @@ builder.Services
         options.SlidingExpiration = true;
         options.EventsType = typeof(ValidateAccountCookieEvents);
     });
+
 builder.Services.AddAuthorization();
 
 var connectionString = builder.Configuration.GetConnectionString("PCBuilder")
     ?? throw new InvalidOperationException(
         "Configure the ConnectionStrings:PCBuilder connection string.");
+
 builder.Services.AddSingleton(
     new MySqlDataSourceBuilder(connectionString).Build());
+
+var efConnectionString = new MySqlConnectionStringBuilder(connectionString)
+{
+    AllowUserVariables = true,
+    UseAffectedRows = false
+}.ConnectionString;
+
+var efDataSource = new MySqlDataSourceBuilder(efConnectionString).Build();
+
+var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
+
 builder.Services.AddDbContext<OrdersDbContext>(options =>
-    options.UseMySQL(connectionString));
+    options.UseMySql(efDataSource, serverVersion));
+
+builder.Services.AddDbContext<PcBuilderContext>(options =>
+    options.UseMySql(efDataSource, serverVersion));
+
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountsService, AccountsService>();
 builder.Services.AddScoped<ValidateAccountCookieEvents>();

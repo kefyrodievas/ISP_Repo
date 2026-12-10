@@ -1,44 +1,65 @@
 import { useState } from 'react'
-import { reviews, computerParts, getAccountName } from '../../data/mockData'
+import { apiPost, useApi } from '../../api/apiClient'
+import { formatDate, formatStars } from '../../api/format'
+import AdminTabs from './AdminTabs'
+import ApiMessage from '../../components/common/ApiMessage'
 
-const HIDDEN_STATUSES = ['Trintas vartotojo', 'Trintas administratoriaus']
+const MAX_REASON_LENGTH = 200
 
-function getPartName(partId) {
-  const part = computerParts.find((item) => item.id === partId)
-  return part ? part.name : 'Nežinoma dalis'
+const statusLabels = {
+  Aktyvus: 'Aktyvus',
+  Redaguotas: 'Redaguotas',
+  Trintas_vartotojo: 'Trintas vartotojo',
+  Trintas_administratoriaus: 'Paslėptas administratoriaus',
 }
 
-function HideModal({ review, onConfirm, onCancel }) {
+function isHidden(review) {
+  return review.status.startsWith('Trintas')
+}
+
+function ReviewModal({ review, onDone, onCancel }) {
   const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function handleConfirm() {
+    setError('')
+    setSaving(true)
+
+    try {
+      const result = await apiPost(`/api/administration/reviews/${review.id}/hide`, { reason })
+      onDone(result.message)
+    } catch (requestError) {
+      setError(requestError.message)
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="modal-overlay">
-      <div className="modal">
-        <h2>Ar tikrai slėpti?</h2>
-        <p>
-          „{review.text}“ – komentaras bus pažymėtas kaip paslėptas ir nebematomas
-          kitiems naudotojams.
-        </p>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="review-title">
+        <h2 id="review-title">Ar tikrai slėpti?</h2>
+        <p>„{review.text}“ – komentaras nebebus matomas kitiems naudotojams.</p>
 
         <div className="modal-field">
           <label htmlFor="hideReason">Priežastis (neprivaloma)</label>
           <textarea
             id="hideReason"
             rows={3}
+            maxLength={MAX_REASON_LENGTH}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
+          <small>{reason.length}/{MAX_REASON_LENGTH}</small>
         </div>
 
+        {error && <p className="modal-error" role="alert">{error}</p>}
+
         <div className="modal-actions">
-          <button type="button" className="secondary-button" onClick={onCancel}>
+          <button type="button" className="secondary-button" onClick={onCancel} disabled={saving}>
             Atšaukti
           </button>
-          <button
-            type="button"
-            className="danger-button"
-            onClick={() => onConfirm(reason)}
-          >
+          <button type="button" className="danger-button" onClick={handleConfirm} disabled={saving}>
             Slėpti
           </button>
         </div>
@@ -47,25 +68,55 @@ function HideModal({ review, onConfirm, onCancel }) {
   )
 }
 
-function HideReviewPage() {
-  const [reviewList, setReviewList] = useState(reviews)
-  const [selectedReview, setSelectedReview] = useState(null)
-  const [message, setMessage] = useState('')
+function ReviewRow({ review, onAction }) {
+  const hidden = isHidden(review)
 
-  function HandleHide(reviewId, reason) {
-    setReviewList((currentReviews) =>
-      currentReviews.map((review) =>
-        review.id === reviewId
-          ? {
-              ...review,
-              status: 'Trintas administratoriaus',
-              administratorReason: reason || null,
-            }
-          : review
-      )
-    )
-    setSelectedReview(null)
-    setMessage('Komentaras paslėptas')
+  return (
+    <div className={`review-row${hidden ? ' is-hidden' : ''}`}>
+      <div className="review-row-header">
+        <span className="review-row-part">{review.part}</span>
+
+        <div className="review-row-meta">
+          <span>{review.author}</span>
+          <span>{formatStars(review.rating)}</span>
+          <span>{formatDate(review.publishedAt)}</span>
+          <span className={`status-badge ${hidden ? 'status-badge-hidden' : 'status-badge-active'}`}>
+            {statusLabels[review.status]}
+          </span>
+        </div>
+      </div>
+
+      <p className="review-row-text">{review.text}</p>
+
+      {!hidden && (
+        <div className="admin-table-actions">
+          <button
+            type="button"
+            className="admin-table-button admin-table-button-danger"
+            onClick={() => onAction(review)}
+          >
+            Slėpti
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function HideReviewPage() {
+  const [modal, setModal] = useState(null)
+  const [message, setMessage] = useState('')
+  const { data, error, loading, reload } = useApi('/api/administration/reviews')
+
+  function handleAction(review) {
+    setMessage('')
+    setModal(review)
+  }
+
+  function handleDone(text) {
+    setModal(null)
+    setMessage(text)
+    reload()
   }
 
   return (
@@ -75,65 +126,27 @@ function HideReviewPage() {
         <p>Peržiūrėkite naudotojų atsiliepimus ir slėpkite netinkamą turinį.</p>
       </div>
 
-      {message && <div className="admin-success-banner">{message}</div>}
+      <AdminTabs active="reviews" />
 
-      <div className="admin-table-container">
-        {reviewList.map((review) => {
-          const isHidden = HIDDEN_STATUSES.includes(review.status)
+      {message && <div className="admin-success-banner" role="status">{message}</div>}
 
-          return (
-            <div
-              key={review.id}
-              className={`review-row${isHidden ? ' is-hidden' : ''}`}
-            >
-              <div className="review-row-header">
-                <span className="review-row-part">{getPartName(review.partId)}</span>
+      {error || !data ? (
+        <ApiMessage error={loading ? null : error} onRetry={reload} />
+      ) : (
+        <div className="admin-table-container">
+          {data.map((review) => (
+            <ReviewRow key={review.id} review={review} onAction={handleAction} />
+          ))}
 
-                <div className="review-row-meta">
-                  <span>{getAccountName(review.authorId)}</span>
-                  <span>{'★★★★★'.slice(0, review.rating)}{'☆☆☆☆☆'.slice(0, 5 - review.rating)}</span>
-                  <span>{review.publicationDate}</span>
-                  {isHidden ? (
-                    <span className="status-badge status-badge-hidden">{review.status}</span>
-                  ) : (
-                    <span className="status-badge status-badge-active">{review.status}</span>
-                  )}
-                </div>
-              </div>
+          {data.length === 0 && <div className="admin-table-empty">Atsiliepimų kol kas nėra.</div>}
+        </div>
+      )}
 
-              <p className="review-row-text">{review.text}</p>
-
-              {review.administratorReason && (
-                <p className="review-row-note">
-                  Administratoriaus pastaba: {review.administratorReason}
-                </p>
-              )}
-
-              {!isHidden && (
-                <div className="admin-table-actions">
-                  <button
-                    type="button"
-                    className="admin-table-button admin-table-button-danger"
-                    onClick={() => setSelectedReview(review)}
-                  >
-                    Slėpti
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-
-        {reviewList.length === 0 && (
-          <div className="admin-table-empty">Atsiliepimų kol kas nėra.</div>
-        )}
-      </div>
-
-      {selectedReview && (
-        <HideModal
-          review={selectedReview}
-          onConfirm={(reason) => HandleHide(selectedReview.id, reason)}
-          onCancel={() => setSelectedReview(null)}
+      {modal && (
+        <ReviewModal
+          review={modal}
+          onDone={handleDone}
+          onCancel={() => setModal(null)}
         />
       )}
     </section>

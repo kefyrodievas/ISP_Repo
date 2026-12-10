@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { computerParts, promotions, formatEuro, getPriceHistory } from '../../data/mockData'
+import { useApi } from '../../api/apiClient'
+import { formatDate, formatEuro, toDateInput } from '../../api/format'
+import ApiMessage from '../../components/common/ApiMessage'
 
 const periods = [
   { id: '1m', label: '1 mėn.', months: 1 },
@@ -11,231 +13,116 @@ const periods = [
 
 const WIDTH = 760
 const HEIGHT = 300
-const MARGIN = { left: 70, right: 20, top: 20, bottom: 40 }
+const MARGIN = { left: 80, right: 20, top: 20, bottom: 40 }
 
-function getDateDifferenceInDays(a, b) {
-  return (new Date(b) - new Date(a)) / (1000 * 60 * 60 * 24)
+function getPeriodStart(period) {
+  const { months } = periods.find((item) => item.id === period)
+
+  if (months === null) return null
+
+  const today = new Date()
+  const start = new Date(today.getFullYear(), today.getMonth() - months, 1)
+  const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
+  start.setDate(Math.min(today.getDate(), lastDay))
+
+  return toDateInput(start)
 }
 
-function PriceHistoryPage() {
-  const { id } = useParams()
-  const component = computerParts.find((item) => item.id === Number(id))
-  const [period, setPeriod] = useState('all')
+function PriceChange({ change }) {
+  if (change === null) return <span className="price-history-change-none">Pirminė kaina</span>
+  if (change === 0) return <span className="price-history-change-none">Nepakito</span>
+  if (change > 0) return <span className="price-history-change-up">+{formatEuro(change)}</span>
 
-  const fullHistory = useMemo(() => (component ? getPriceHistory(component.id) : []), [component])
+  return <span className="price-history-change-down">{formatEuro(change)}</span>
+}
 
-  const filteredHistory = useMemo(() => {
-    if (fullHistory.length <= 1) {
-      return fullHistory
-    }
-
-    const selectedPeriod = periods.find((item) => item.id === period)
-    if (!selectedPeriod || selectedPeriod.months === null) {
-      return fullHistory
-    }
-
-    const lastDate = new Date(fullHistory[fullHistory.length - 1].date)
-    const limit = new Date(lastDate)
-    limit.setMonth(limit.getMonth() - selectedPeriod.months)
-
-    return fullHistory.filter((record) => new Date(record.date) >= limit)
-  }, [fullHistory, period])
-
-  if (!component) {
-    return (
-      <section className="price-history-page">
-        <div className="page-heading">
-          <h1>Kainų istorija</h1>
-          <p>Peržiūrėkite kompiuterio dalies kainos pokyčius laikui bėgant.</p>
-        </div>
-
-        <div className="price-history-empty">
-          <h2>Dalis nerasta</h2>
-          <p>Pasirinkta kompiuterio dalis neegzistuoja arba nebėra pasiekiama.</p>
-          <a href="/catalog" className="secondary-button">
-            Į katalogą
-          </a>
-        </div>
-      </section>
-    )
-  }
-
-  const componentPromotions = promotions.filter((promotion) => promotion.partIds.includes(component.id))
-
-  function renderTable(history) {
-    return (
-      <table className="orders-table">
-        <thead>
-          <tr>
-            <th>Data</th>
-            <th>Kaina</th>
-            <th>Pokytis</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((record, index) => {
-            const previousPrice = index > 0 ? history[index - 1].price : null
-            const change = previousPrice !== null ? record.price - previousPrice : null
-
-            return (
-              <tr key={record.date}>
-                <td>{record.date}</td>
-                <td>{formatEuro(record.price)}</td>
-                <td>
-                  {change === null ? (
-                    <span className="price-history-change-none">Pirminė kaina</span>
-                  ) : change === 0 ? (
-                    <span className="price-history-change-none">Nepakito</span>
-                  ) : change > 0 ? (
-                    <span className="price-history-change-up">+{formatEuro(change)}</span>
-                  ) : (
-                    <span className="price-history-change-down">{formatEuro(change)}</span>
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    )
-  }
-
-  function renderContent() {
-    if (fullHistory.length === 0) {
-      return <div className="price-history-empty"><h2>Kainų istorijos nėra</h2></div>
-    }
-
-    if (fullHistory.length === 1) {
-      return (
-        <>
-          <div className="price-history-empty">
-            <h2>Kaina nesikeitė</h2>
-            <p>Šiai daliai užregistruota tik viena kaina.</p>
-          </div>
-          {renderTable(fullHistory)}
-        </>
-      )
-    }
-
-    return (
-      <>
-        <div className="price-history-controls">
-          {periods.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`price-history-period-button${period === item.id ? ' is-active' : ''}`}
-              onClick={() => setPeriod(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        {filteredHistory.length <= 1 ? (
-          <div className="price-history-empty">
-            <h2>Pasirinktu laikotarpiu kaina nesikeitė</h2>
-            <p>Pasirinkite platesnį laikotarpį, kad pamatytumėte daugiau duomenų.</p>
-          </div>
-        ) : (
-          <div className="price-history-chart-container">
-            <PriceHistoryChart history={filteredHistory} discounts={componentPromotions} />
-
-            <div className="price-history-legend">
-              <span className="price-history-legend-swatch" />
-              <span>Pažymėtas laikotarpis rodo, kada dalis dalyvavo akcijoje</span>
-            </div>
-          </div>
-        )}
-
-        {renderTable(filteredHistory)}
-      </>
-    )
-  }
-
+function PriceTable({ prices, initialPrice }) {
   return (
-    <section className="price-history-page">
-      <div className="page-heading">
-        <h1>Kainų istorija</h1>
-        <p>{component.name} – kainos pokyčiai laikui bėgant.</p>
-      </div>
+    <table className="orders-table">
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Kaina</th>
+          <th>Pokytis</th>
+        </tr>
+      </thead>
+      <tbody>
+        {prices.map((record, index) => {
+          const previous = index > 0 ? prices[index - 1].price : initialPrice
 
-      {renderContent()}
-
-      <div className="price-history-actions">
-        <a href={`/catalog/${component.id}`} className="secondary-button">
-          Grįžti į dalies informaciją
-        </a>
-        <a href="/catalog" className="secondary-button">
-          Į katalogą
-        </a>
-      </div>
-    </section>
+          return (
+            <tr key={record.id}>
+              <td>{formatDate(record.setAt)}</td>
+              <td>{formatEuro(record.price)}</td>
+              <td>
+                <PriceChange change={previous === null ? null : record.price - previous} />
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
   )
 }
 
-function PriceHistoryChart({ history, discounts }) {
-  const dates = history.map((record) => new Date(record.date))
-  const prices = history.map((record) => record.price)
+function PriceHistoryChart({ history, promotions }) {
+  const records = history.prices.map((record) => ({
+    id: record.id,
+    date: new Date(record.setAt),
+    price: record.price,
+  }))
 
-  const minDate = dates[0]
-  const maxDate = dates[dates.length - 1]
+  if (history.initialPrice !== null) {
+    records.unshift({ id: 'start', date: new Date(`${history.start}T00:00`), price: history.initialPrice })
+  }
+
+  const minDate = records[0].date
+  const maxDate = new Date(Math.max(new Date(), records[records.length - 1].date))
+  const prices = records.map((record) => record.price)
   const minPrice = Math.min(...prices)
   const maxPrice = Math.max(...prices)
 
   const plotWidth = WIDTH - MARGIN.left - MARGIN.right
   const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom
-  const dateRangeInDays = Math.max(getDateDifferenceInDays(minDate, maxDate), 1)
-  const priceRange = Math.max(maxPrice - minPrice, 1)
+  const dateRange = Math.max(maxDate - minDate, 1)
+  const priceRange = maxPrice - minPrice || 1
 
   function getX(date) {
-    return MARGIN.left + (getDateDifferenceInDays(minDate, date) / dateRangeInDays) * plotWidth
+    return MARGIN.left + ((date - minDate) / dateRange) * plotWidth
   }
 
   function getY(price) {
     return MARGIN.top + plotHeight - ((price - minPrice) / priceRange) * plotHeight
   }
 
-  const points = history.map((record) => ({
-    x: getX(new Date(record.date)),
-    y: getY(record.price),
-    record,
-  }))
+  const points = records.map((record) => ({ ...record, x: getX(record.date), y: getY(record.price) }))
+  const last = points[points.length - 1]
+  const line = [...points, { x: getX(maxDate), y: last.y }]
+    .map((point) => `${point.x},${point.y}`)
+    .join(' ')
 
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ')
-
-  const discountBands = discounts
-    .map((promotion) => {
-      const start = new Date(promotion.startDate)
-      const end = new Date(promotion.endDate)
-
-      if (end < minDate || start > maxDate) {
-        return null
-      }
-
-      const from = start < minDate ? minDate : start
-      const to = end > maxDate ? maxDate : end
-
-      return {
-        id: promotion.id,
-        x1: getX(from),
-        x2: getX(to),
-        percentage: promotion.percentage,
-      }
-    })
-    .filter(Boolean)
+  const bands = promotions
+    .map((promotion) => ({
+      id: promotion.id,
+      from: Math.max(new Date(promotion.startDate), minDate),
+      to: Math.min(new Date(promotion.endDate), maxDate),
+      percentage: promotion.percent,
+    }))
+    .filter((band) => band.from <= band.to)
 
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
-      {discountBands.map((band) => (
+    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Kainos kitimo grafikas">
+      {bands.map((band) => (
         <rect
           key={band.id}
           className="price-history-promo-band"
-          x={Math.min(band.x1, band.x2)}
+          x={getX(band.from)}
           y={MARGIN.top}
-          width={Math.max(Math.abs(band.x2 - band.x1), 2)}
+          width={Math.max(getX(band.to) - getX(band.from), 2)}
           height={plotHeight}
-        />
+        >
+          <title>Akcija -{band.percentage}%</title>
+        </rect>
       ))}
 
       <line
@@ -256,34 +143,145 @@ function PriceHistoryChart({ history, discounts }) {
       <text className="price-history-axis-label" x={8} y={getY(maxPrice) + 4}>
         {formatEuro(maxPrice)}
       </text>
-      <text className="price-history-axis-label" x={8} y={getY(minPrice) + 4}>
-        {formatEuro(minPrice)}
-      </text>
-
-      {points.map((point, index) => (
-        <text
-          key={`label-${point.record.date}`}
-          className="price-history-axis-label"
-          x={point.x}
-          y={HEIGHT - MARGIN.bottom + 18}
-          textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}
-        >
-          {point.record.date}
+      {minPrice !== maxPrice && (
+        <text className="price-history-axis-label" x={8} y={getY(minPrice) + 4}>
+          {formatEuro(minPrice)}
         </text>
-      ))}
+      )}
+
+      <text className="price-history-axis-label" x={MARGIN.left} y={HEIGHT - MARGIN.bottom + 18}>
+        {toDateInput(minDate)}
+      </text>
+      <text
+        className="price-history-axis-label"
+        x={WIDTH - MARGIN.right}
+        y={HEIGHT - MARGIN.bottom + 18}
+        textAnchor="end"
+      >
+        {toDateInput(maxDate)}
+      </text>
 
       <polyline className="price-history-line" points={line} />
 
       {points.map((point) => (
-        <circle
-          key={point.record.date}
-          className="price-history-point"
-          cx={point.x}
-          cy={point.y}
-          r={4.5}
-        />
+        <circle key={point.id} className="price-history-point" cx={point.x} cy={point.y} r={4.5}>
+          <title>{`${toDateInput(point.date)}: ${formatEuro(point.price)}`}</title>
+        </circle>
       ))}
     </svg>
+  )
+}
+
+function PriceHistoryContent({ data, start }) {
+  if (data.totalRecords === 0) {
+    return <div className="price-history-empty"><h2>Kainų istorijos nėra</h2></div>
+  }
+
+  if (data.totalRecords === 1) {
+    return (
+      <>
+        <div className="price-history-empty">
+          <h2>Kaina nesikeitė</h2>
+          <p>Šiai daliai užregistruota tik viena kaina.</p>
+        </div>
+        {data.prices.length > 0 && <PriceTable prices={data.prices} initialPrice={null} />}
+      </>
+    )
+  }
+
+  if (data.prices.length === 0) {
+    return (
+      <div className="price-history-empty">
+        <h2>Kaina nesikeitė</h2>
+        <p>Pasirinktu laikotarpiu kaina nebuvo keista. Pasirinkite ilgesnį laikotarpį.</p>
+      </div>
+    )
+  }
+
+  // ALT [kaina nesikeitė]: decided by the number of different amounts, not by the number of records.
+  const amounts = new Set(data.prices.map((record) => record.price))
+  if (data.initialPrice !== null) amounts.add(data.initialPrice)
+
+  if (amounts.size === 1) {
+    return (
+      <>
+        <div className="price-history-empty">
+          <h2>Kaina nesikeitė</h2>
+          <p>Pasirinktu laikotarpiu kaina išliko {formatEuro(data.prices[0].price)}.</p>
+        </div>
+        <PriceTable prices={data.prices} initialPrice={data.initialPrice} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <div className="price-history-chart-container">
+        <PriceHistoryChart
+          history={{ prices: data.prices, initialPrice: data.initialPrice, start }}
+          promotions={data.promotions}
+        />
+
+        {data.promotions.length > 0 && (
+          <div className="price-history-legend">
+            <span className="price-history-legend-swatch" />
+            <span>Pažymėtas laikotarpis rodo, kada dalis dalyvavo akcijoje</span>
+          </div>
+        )}
+      </div>
+
+      <PriceTable prices={data.prices} initialPrice={data.initialPrice} />
+    </>
+  )
+}
+
+function PriceHistoryPage() {
+  const { id } = useParams()
+  const [period, setPeriod] = useState('all')
+  const start = getPeriodStart(period)
+  const { data, error, loading, reload } = useApi(
+    `/api/catalog/parts/${id}/price-history${start ? `?from=${start}` : ''}`
+  )
+
+  return (
+    <section className="price-history-page">
+      <div className="page-heading">
+        <h1>Kainų istorija</h1>
+        <p>{data ? `${data.name} – kainos pokyčiai laikui bėgant.` : 'Kainos pokyčiai laikui bėgant.'}</p>
+      </div>
+
+      {data?.totalRecords > 1 && (
+        <div className="price-history-controls">
+          {periods.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`price-history-period-button${period === item.id ? ' is-active' : ''}`}
+              onClick={() => setPeriod(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading || error ? (
+        <ApiMessage error={loading ? null : error} onRetry={reload} />
+      ) : (
+        <PriceHistoryContent data={data} start={start} />
+      )}
+
+      <div className="price-history-actions">
+        {data && (
+          <a href={`/catalog/${id}`} className="secondary-button">
+            Grįžti į dalies informaciją
+          </a>
+        )}
+        <a href="/catalog" className="secondary-button">
+          Į katalogą
+        </a>
+      </div>
+    </section>
   )
 }
 

@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PCBuilder.Models;
 
-/// <summary>Information required to create a buyer account.</summary>
+/// <summary>Information required to create a buyer or seller account.</summary>
 public sealed record RegisterRequest
 {
     [Required, StringLength(200, MinimumLength = 3)]
@@ -19,6 +19,57 @@ public sealed record RegisterRequest
 
     [Required, StringLength(256, MinimumLength = 8)]
     public required string Password { get; init; }
+
+    /// <summary>Pirkėjas or Pardavėjas; administrators are never self-registered.</summary>
+    [Required, AllowedValues("Pirkėjas", "Pardavėjas")]
+    public required string Role { get; init; }
+}
+
+/// <summary>Profile details shown on the profile view page.</summary>
+public sealed record ProfileResponse(
+    int Id,
+    string Username,
+    string FirstName,
+    string LastName,
+    string Email,
+    string Role,
+    DateTime RegisteredAt);
+
+/// <summary>What the logout confirmation needs to know.</summary>
+public sealed record LogoutCheckResponse(int UnpaidOrders);
+
+/// <summary>Profile details the signed-in user can change.</summary>
+public sealed record UpdateProfileRequest
+{
+    [Required, StringLength(200, MinimumLength = 3)]
+    public required string Username { get; init; }
+
+    [Required, StringLength(150)]
+    public required string FirstName { get; init; }
+
+    [Required, StringLength(150)]
+    public required string LastName { get; init; }
+
+    [Required, EmailAddress, StringLength(300)]
+    public required string Email { get; init; }
+}
+
+/// <summary>Current password and the new password to set.</summary>
+public sealed record ChangePasswordRequest
+{
+    [Required, StringLength(256)]
+    public required string CurrentPassword { get; init; }
+
+    [Required, StringLength(256, MinimumLength = 8)]
+    public required string NewPassword { get; init; }
+}
+
+/// <summary>Outcome of changing a password.</summary>
+public enum PasswordChangeResult
+{
+    Success,
+    WrongPassword,
+    NotFound
 }
 
 /// <summary>Email address or username and password used to sign in.</summary>
@@ -29,6 +80,9 @@ public sealed record LoginRequest
 
     [Required, StringLength(256)]
     public required string Password { get; init; }
+
+    /// <summary>Keep the user signed in after the browser is closed.</summary>
+    public bool RememberMe { get; init; }
 }
 
 /// <summary>Public account information for the signed-in user.</summary>
@@ -55,4 +109,5 @@ public enum RegistrationFailure
 /// <summary>Outcome of attempting to authenticate an account.</summary>
 public sealed record LoginResult(
     AuthUserResponse? User,
-    bool IsBlocked);
+    bool IsBlocked,
+    DateTime? BlockedUntil = null);

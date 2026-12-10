@@ -217,7 +217,34 @@
   font-style: italic;
 }
 
+/* Admin tabs */
+
+.admin-tabs {
+  margin-bottom: 24px;
+  display: flex;
+  gap: 10px;
+}
+
+.admin-tabs a {
+  padding: 10px 16px;
+  border: 1px solid #e8ecf2;
+  border-radius: 14px;
+  color: #697180;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-tabs a.is-active {
+  border-color: #3478f6;
+  color: #3478f6;
+}
+
 /* Modal */
+
+.modal .modal-error {
+  color: #c73535;
+  font-weight: 600;
+}
 
 .modal-overlay {
   position: fixed;

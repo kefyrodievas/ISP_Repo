@@ -1,23 +1,15 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import {
-  computerParts,
-  formatEuro,
-  getCurrentPrice,
-  getActivePromotion,
-  getImages,
-  getVisibleReviews,
-  getAverageRating,
-  getAccountName,
-  getPrototypeReviews,
-} from '../../data/mockData'
+import { useApi } from '../../api/apiClient'
+import { formatDate, formatEuro, formatNumber, formatStars } from '../../api/format'
+import ApiMessage from '../../components/common/ApiMessage'
 import { saveCart } from '../../data/demoCart'
 
 function ComponentDetailsPage() {
   const { id } = useParams()
   const [addedQuantity, setAddedQuantity] = useState(null)
   const [selectedQuantity, setSelectedQuantity] = useState(1)
-  const component = computerParts.find((item) => item.id === Number(id))
+  const { data: component, error, loading, reload } = useApi(`/api/catalog/parts/${id}`)
   const [activeImage, setActiveImage] = useState(0)
 
   if (!component) {
@@ -28,10 +20,9 @@ function ComponentDetailsPage() {
           <p>Peržiūrėkite išsamią kompiuterio dalies informaciją.</p>
         </div>
 
-        <div className="component-info-card">
-          <h2>Dalis nerasta</h2>
-          <p>Pasirinkta kompiuterio dalis neegzistuoja arba nebėra pasiekiama.</p>
+        <ApiMessage error={loading ? null : error} onRetry={reload} />
 
+        <div className="price-history-actions">
           <a href="/catalog" className="secondary-button">
             Į katalogą
           </a>
@@ -40,15 +31,10 @@ function ComponentDetailsPage() {
     )
   }
 
-  const images = getImages(component.id)
-  const price = getCurrentPrice(component.id)
-  const promotion = price !== null ? getActivePromotion(component.id) : null
-  const discountedPrice = promotion ? price * (1 - promotion.percentage / 100) : null
-  const prototypeReviews = getPrototypeReviews()
-  const reviews = getVisibleReviews(component.id, prototypeReviews)
-    .sort((a, b) => b.publicationDate.localeCompare(a.publicationDate))
-    .slice(0, 1)
-  const { average, count } = getAverageRating(component.id, prototypeReviews)
+  const images = component.images
+  const price = component.price
+  const reviews = component.reviews
+  const count = reviews.length
 
   function HandleSelectConfiguration() {
     var block = document.getElementById("configuration-select-block");
@@ -66,7 +52,7 @@ function ComponentDetailsPage() {
         <div className="component-gallery-thumbs">
           {images.map((image, index) => (
             <button
-              key={image.orderNumber}
+              key={image.id}
               type="button"
               className={`component-gallery-thumb${index === activeImage ? ' is-active' : ''}`}
               onClick={() => setActiveImage(index)}
@@ -90,11 +76,11 @@ function ComponentDetailsPage() {
         <div className="component-price-block">
           {price === null ? (
             <span className="catalog-price-unavailable">Kaina nenurodyta</span>
-          ) : promotion ? (
+          ) : component.salePrice !== null ? (
             <>
               <span className="catalog-price-old">{formatEuro(price)}</span>
-              <span className="catalog-price-new">{formatEuro(discountedPrice)}</span>
-              <span className="discount-badge">-{promotion.percentage}%</span>
+              <span className="catalog-price-new">{formatEuro(component.salePrice)}</span>
+              <span className="discount-badge">-{formatNumber(component.discount)}%</span>
             </>
           ) : (
             <span className="catalog-price">{formatEuro(price)}</span>
@@ -102,7 +88,7 @@ function ComponentDetailsPage() {
         </div>
 
         <p className="component-stock">
-          Sandėlio kiekis: <strong>{component.stockQuantity} vnt.</strong>
+          Sandėlio kiekis: <strong>{component.stock} vnt.</strong>
         </p>
 
         <div className="order-cancel-actions cart-product-actions">
@@ -112,38 +98,38 @@ function ComponentDetailsPage() {
               <button
                 type="button"
                 aria-label="Sumažinti kiekį"
-                disabled={selectedQuantity <= 1 || component.stockQuantity < 1}
+                disabled={selectedQuantity <= 1 || component.stock < 1}
                 onClick={() => setSelectedQuantity((old) => Math.max(1, old - 1))}
               >−</button>
               <input
                 id="product-quantity"
                 type="number"
                 min="1"
-                max={Math.max(1, component.stockQuantity)}
+                max={Math.max(1, component.stock)}
                 step="1"
                 value={selectedQuantity}
-                disabled={component.stockQuantity < 1}
+                disabled={component.stock < 1}
                 onChange={(event) => {
                   const value = Number(event.target.value)
                   if (Number.isFinite(value)) {
-                    setSelectedQuantity(Math.min(component.stockQuantity, Math.max(1, Math.floor(value))))
+                    setSelectedQuantity(Math.min(component.stock, Math.max(1, Math.floor(value))))
                   }
                 }}
               />
               <button
                 type="button"
                 aria-label="Padidinti kiekį"
-                disabled={selectedQuantity >= component.stockQuantity}
-                onClick={() => setSelectedQuantity((old) => Math.min(component.stockQuantity, old + 1))}
+                disabled={selectedQuantity >= component.stock}
+                onClick={() => setSelectedQuantity((old) => Math.min(component.stock, old + 1))}
               >+</button>
             </div>
           </div>
           <button
             type="button"
             className="primary-button"
-            disabled={component.stockQuantity < 1 || price === null}
+            disabled={component.stock < 1 || price === null}
             onClick={() => {
-              const quantity = Math.min(selectedQuantity, component.stockQuantity)
+              const quantity = Math.min(selectedQuantity, component.stock)
               saveCart(component.id, quantity)
               setAddedQuantity(quantity)
             }}
@@ -190,6 +176,8 @@ function ComponentDetailsPage() {
           <p role="status" className="component-stock">Įdėta į krepšelį: {addedQuantity} vnt.</p>
         )}
 
+        <p className="component-description">{component.description}</p>
+
         <h2 className="component-section-heading">Specifikacijos</h2>
 
         <table className="specs-table">
@@ -204,15 +192,21 @@ function ComponentDetailsPage() {
             </tr>
             <tr>
               <td>Svoris</td>
-              <td>{component.weight}</td>
+              <td>{formatNumber(component.weight)} kg</td>
             </tr>
             <tr>
-              <td>Matmenys</td>
-              <td>{component.dimensions}</td>
+              <td>Matmenys (P × I × G)</td>
+              <td>
+                {formatNumber(component.width)} × {formatNumber(component.length)} × {formatNumber(component.depth)} mm
+              </td>
             </tr>
             <tr>
               <td>Jungtys</td>
-              <td>{component.connectors.join(', ')}</td>
+              <td>
+                {component.connectors.length > 0
+                  ? component.connectors.map((item) => `${item.name} (${item.quantity} vnt.)`).join(', ')
+                  : 'Nenurodyta'}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -223,12 +217,9 @@ function ComponentDetailsPage() {
           <div className="reviews-summary">
             {count > 0 ? (
               <>
-                <span className="rating-stars">
-                  {'★★★★★'.slice(0, Math.round(average))}
-                  {'☆☆☆☆☆'.slice(0, 5 - Math.round(average))}
-                </span>
+                <span className="rating-stars">{formatStars(component.rating)}</span>
                 <span>
-                  {average.toFixed(1)} iš 5 ({count} atsiliepim{count === 1 ? 'as' : 'ai'})
+                  {component.rating.toFixed(1)} iš 5 ({count} atsiliepim{count === 1 ? 'as' : 'ai'})
                 </span>
               </>
             ) : (
@@ -241,23 +232,18 @@ function ComponentDetailsPage() {
           </Link>
         </div>
 
-        {reviews.length === 0 ? (
+        {count === 0 ? (
           <div className="reviews-empty">Šiai daliai atsiliepimų kol kas nėra.</div>
         ) : (
           <div className="reviews-list">
             {reviews.map((review) => (
               <div key={review.id} className="review-card">
                 <div className="review-card-header">
-                  <span className="review-card-author">
-                    {getAccountName(review.authorId)}
-                  </span>
-                  <span className="review-card-date">{review.publicationDate}</span>
+                  <span className="review-card-author">{review.author}</span>
+                  <span className="review-card-date">{formatDate(review.publishedAt)}</span>
                 </div>
 
-                <span className="rating-stars">
-                  {'★★★★★'.slice(0, review.rating)}
-                  {'☆☆☆☆☆'.slice(0, 5 - review.rating)}
-                </span>
+                <span className="rating-stars">{formatStars(review.rating)}</span>
 
                 <p className="review-card-text">{review.text}</p>
               </div>
