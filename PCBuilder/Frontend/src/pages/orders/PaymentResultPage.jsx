@@ -1,11 +1,59 @@
 
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { useOrder } from '../../hooks/useOrder'
+
+const API_URL = '/api/orders'
+
+function getOrderErrorMessage(status) {
+  if (status === 401) return 'Prisijungimo laikas baigėsi. Prisijunkite iš naujo.'
+  if (status === 403) return 'Šio veiksmo atlikti negalima.'
+  if (status === 404) return 'Užsakymas nerastas arba jo peržiūrėti negalima.'
+  if (status === 400) return 'Patikrinkite įvestus duomenis ir bandykite dar kartą.'
+  return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
+}
+
+async function getOrder(id, signal) {
+  let response
+  try {
+    response = await fetch(`${API_URL}/${encodeURIComponent(id)}`, { signal })
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
+  }
+  if (!response.ok) {
+    const error = new Error(getOrderErrorMessage(response.status))
+    error.status = response.status
+    throw error
+  }
+  if (!(response.headers.get('content-type') || '').includes('json')) return null
+  try {
+    return await response.json()
+  } catch (error) {
+    throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
+  }
+}
 
 function PaymentResultPage() {
   const { id } = useParams()
   const { state } = useLocation()
-  const { order, isLoading, error } = useOrder(id)
+  const [result, setResult] = useState({ id: null, order: null, error: '' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getOrder(id, controller.signal)
+      .then((order) => setResult({ id, order, error: '' }))
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') {
+          setResult({ id, order: null, error: requestError.message })
+        }
+      })
+    return () => controller.abort()
+  }, [id])
+
+  const resultIsCurrent = result.id === id
+  const order = resultIsCurrent ? result.order : null
+  const isLoading = !resultIsCurrent
+  const error = resultIsCurrent ? result.error : ''
 
   if (isLoading) {
     return (

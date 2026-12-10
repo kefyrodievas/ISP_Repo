@@ -1,16 +1,84 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { processPayment } from '../../data/ordersApi'
-import { useOrder } from '../../hooks/useOrder'
 import { formatEuro } from '../../utils/formatCurrency'
+
+const API_URL = '/api/orders'
+
+function getUserErrorMessage(path, status, method) {
+  if (status === 401) return 'Prisijungimo laikas baigėsi. Prisijunkite iš naujo.'
+  if (status === 403) return 'Šio veiksmo atlikti negalima.'
+  if (path.endsWith('/payment')) {
+    if (status === 404) return 'Užsakymas nerastas arba jo apmokėti negalima.'
+    if (status === 400) return 'Netinkami apmokėjimo duomenys. Patikrinkite įvestą informaciją.'
+    return status === 409
+      ? 'Šio užsakymo apmokėti nebegalima.'
+      : 'Apmokėjimo atlikti nepavyko. Patikrinkite duomenis ir bandykite dar kartą.'
+  }
+  if (status === 404) return 'Užsakymas nerastas arba jo peržiūrėti negalima.'
+  if (status === 400) return 'Patikrinkite įvestus duomenis ir bandykite dar kartą.'
+  if (method === 'POST') return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
+  return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
+}
+
+async function request(path, options = {}) {
+  let response
+  try {
+    response = await fetch(`${API_URL}${path}`, options)
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
+  }
+  if (!response.ok) {
+    const error = new Error(getUserErrorMessage(path, response.status, options.method))
+    error.status = response.status
+    throw error
+  }
+  if ((response.headers.get('content-type') || '').includes('json')) {
+    try {
+      return await response.json()
+    } catch (error) {
+      throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
+    }
+  }
+  return null
+}
+
+function getOrder(id, signal) {
+  return request(`/${encodeURIComponent(id)}`, { signal })
+}
+
+function processPayment(id, paymentDetails) {
+  return request(`/${encodeURIComponent(id)}/payment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(paymentDetails),
+  })
+}
 
 function PaymentPage() {
   const navigate = useNavigate()
   const { id } = useParams()
   const [paymentError, setPaymentError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const { order, isLoading, error: loadError } = useOrder(id)
+  const [orderResult, setOrderResult] = useState({ id: null, order: null, error: '' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getOrder(id, controller.signal)
+      .then((order) => setOrderResult({ id, order, error: '' }))
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') {
+          setOrderResult({ id, order: null, error: requestError.message })
+        }
+      })
+    return () => controller.abort()
+  }, [id])
+
+  const resultIsCurrent = orderResult.id === id
+  const order = resultIsCurrent ? orderResult.order : null
+  const isLoading = !resultIsCurrent
+  const loadError = resultIsCurrent ? orderResult.error : ''
 
   const canPay = order && order.status === 'Nesumokėtas'
 
