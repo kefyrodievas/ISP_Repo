@@ -1,6 +1,43 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth } from '../../auth/useAuth'
-import { activateAccount, blockAccount, getAccounts } from '../../data/accountsApi'
+import { useAuth } from '../../auth/shared'
+
+const API_URL = '/api/admin/accounts'
+
+async function request(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, options)
+  const contentType = response.headers.get('content-type') || ''
+  const body = contentType.includes('json') ? await response.json() : null
+
+  if (!response.ok) {
+    const error = new Error(
+      body?.detail ||
+      body?.title ||
+      'Paskyrų užklausos įvykdyti nepavyko.'
+    )
+    error.status = response.status
+    throw error
+  }
+
+  return body
+}
+
+function getAccounts(signal) {
+  return request('', { signal })
+}
+
+function blockAccount(accountId, data) {
+  return request(`/${encodeURIComponent(accountId)}/block`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+}
+
+function activateAccount(accountId) {
+  return request(`/${encodeURIComponent(accountId)}/activate`, {
+    method: 'POST',
+  })
+}
 
 function getToday() {
   return new Date().toISOString().slice(0, 10)

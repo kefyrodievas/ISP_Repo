@@ -1,61 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { formatEuro } from '../../utils/formatCurrency'
-
-const API_URL = '/api/orders'
-
-function getUserErrorMessage(path, status) {
-  if (status === 401) return 'Prisijungimo laikas baigėsi. Prisijunkite iš naujo.'
-  if (status === 403) return 'Šio veiksmo atlikti negalima.'
-  if (path.endsWith('/cancel')) {
-    return 'Užsakymo atšaukti nepavyko. Bandykite dar kartą vėliau.'
-  }
-  if (status === 404) return 'Užsakymas nerastas arba jo peržiūrėti negalima.'
-  if (status === 400) return 'Patikrinkite įvestus duomenis ir bandykite dar kartą.'
-  return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
-}
-
-async function request(path, options = {}) {
-  let response
-  try {
-    response = await fetch(`${API_URL}${path}`, options)
-  } catch (error) {
-    if (error.name === 'AbortError') throw error
-    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
-  }
-  if (!response.ok) {
-    const error = new Error(getUserErrorMessage(path, response.status))
-    error.status = response.status
-    throw error
-  }
-  if ((response.headers.get('content-type') || '').includes('json')) {
-    try {
-      return await response.json()
-    } catch (error) {
-      throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
-    }
-  }
-  return null
-}
-
-function getOrder(id, signal) {
-  return request(`/${encodeURIComponent(id)}`, { signal })
-}
-
-function cancelOrder(id) {
-  return request(`/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
-}
-
-function formatOrderDate(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : new Intl.DateTimeFormat('lt-LT', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(date)
-}
+import { cancelOrder, formatOrderDate, getOrder } from './ordersApi'
 
 function OrderCancelPage() {
   const { id } = useParams()

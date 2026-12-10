@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using PCBuilder.Authentication;
 using PCBuilder.Database;
-using PCBuilder.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,8 +33,6 @@ builder.Services.AddSingleton(
     new MySqlDataSourceBuilder(connectionString).Build());
 builder.Services.AddDbContext<OrdersDbContext>(options =>
     options.UseMySQL(connectionString));
-builder.Services.AddScoped<IAuthService, AuthService>();
-builder.Services.AddScoped<IAccountsService, AccountsService>();
 builder.Services.AddScoped<ValidateAccountCookieEvents>();
 
 builder.Services.AddCors(options =>

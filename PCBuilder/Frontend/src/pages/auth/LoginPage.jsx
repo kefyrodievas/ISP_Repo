@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../auth/useAuth'
+import { useAuth } from '../../auth/shared'
 import FormField from '../../components/forms/FormField'
 
 function LoginPage() {

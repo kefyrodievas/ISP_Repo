@@ -2,59 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { formatEuro } from '../../utils/formatCurrency'
-
-const API_URL = '/api/orders'
-
-function getUserErrorMessage(path, status, method) {
-  if (status === 401) return 'Prisijungimo laikas baigėsi. Prisijunkite iš naujo.'
-  if (status === 403) return 'Šio veiksmo atlikti negalima.'
-  if (path.endsWith('/payment')) {
-    if (status === 404) return 'Užsakymas nerastas arba jo apmokėti negalima.'
-    if (status === 400) return 'Netinkami apmokėjimo duomenys. Patikrinkite įvestą informaciją.'
-    return status === 409
-      ? 'Šio užsakymo apmokėti nebegalima.'
-      : 'Apmokėjimo atlikti nepavyko. Patikrinkite duomenis ir bandykite dar kartą.'
-  }
-  if (status === 404) return 'Užsakymas nerastas arba jo peržiūrėti negalima.'
-  if (status === 400) return 'Patikrinkite įvestus duomenis ir bandykite dar kartą.'
-  if (method === 'POST') return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
-  return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
-}
-
-async function request(path, options = {}) {
-  let response
-  try {
-    response = await fetch(`${API_URL}${path}`, options)
-  } catch (error) {
-    if (error.name === 'AbortError') throw error
-    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
-  }
-  if (!response.ok) {
-    const error = new Error(getUserErrorMessage(path, response.status, options.method))
-    error.status = response.status
-    throw error
-  }
-  if ((response.headers.get('content-type') || '').includes('json')) {
-    try {
-      return await response.json()
-    } catch (error) {
-      throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
-    }
-  }
-  return null
-}
-
-function getOrder(id, signal) {
-  return request(`/${encodeURIComponent(id)}`, { signal })
-}
-
-function processPayment(id, paymentDetails) {
-  return request(`/${encodeURIComponent(id)}/payment`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(paymentDetails),
-  })
-}
+import { getOrder, processPayment } from './ordersApi'
 
 function PaymentPage() {
   const navigate = useNavigate()

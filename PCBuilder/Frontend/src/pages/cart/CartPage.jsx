@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import { formatEuro } from '../../utils/formatCurrency'
 import { getCart, removeCart } from '../../data/demoCart'
-import { useAuth } from '../../auth/useAuth'
+import { useAuth } from '../../auth/shared'
 
 const API_URL = '/api/orders'
 

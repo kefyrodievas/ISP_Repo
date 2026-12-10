@@ -1,12 +1,13 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using MySqlConnector;
+using PCBuilder.Controllers;
 using PCBuilder.Models;
-using PCBuilder.Services;
 
 namespace PCBuilder.Authentication;
 
-public sealed class ValidateAccountCookieEvents(IAuthService authService)
+public sealed class ValidateAccountCookieEvents(MySqlDataSource dataSource)
     : CookieAuthenticationEvents
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
@@ -22,7 +23,10 @@ public sealed class ValidateAccountCookieEvents(IAuthService authService)
         AuthUserResponse? account;
         try
         {
-            account = await authService.GetActiveAccountAsync(accountId, requestAborted);
+            account = await AuthController.GetActiveAccountAsync(
+                dataSource,
+                accountId,
+                requestAborted);
         }
         catch (OperationCanceledException) when (requestAborted.IsCancellationRequested)
         {
