@@ -1,7 +1,7 @@
 
 using System.Collections.Concurrent;
+using System.Net.Http.Json;
 using MockShippingService.Models;
-using MockShippingService.Services;
 
 if (args.Contains("--server", StringComparer.OrdinalIgnoreCase))
 {
@@ -13,12 +13,6 @@ const string apiUrl = "http://localhost:5197/api/orders/shipping/status";
 const string apiKey = "mock-shipping-secret";
 
 using var httpClient = new HttpClient();
-
-var shippingService = new ShippingNotificationService(
-    httpClient,
-    apiUrl,
-    apiKey
-);
 
 while (true)
 {
@@ -72,7 +66,7 @@ while (true)
         Console.WriteLine("Siunčiamas pranešimas...");
 
         using HttpResponseMessage response =
-            await shippingService.SendNotification(notification);
+            await SendNotificationAsync(httpClient, apiUrl, apiKey, notification);
 
         Console.WriteLine(
             $"Galutinis URL: {response.RequestMessage?.RequestUri}"
@@ -115,7 +109,7 @@ static async Task RunServer(string[] args)
         return Results.Ok(new CreateShipmentResponse(
             true,
             shipmentCode,
-            "Shipment ordered."));
+            "Siunta sukurta."));
     })
     .WithName("CreateShipment")
     .WithSummary("Create a shipment for an order")
@@ -131,7 +125,7 @@ static async Task RunServer(string[] args)
         {
             return Results.NotFound(new CancelShipmentResponse(
                 false,
-                "Shipment not found."));
+                "Siunta nerasta."));
         }
 
         while (true)
@@ -150,14 +144,14 @@ static async Task RunServer(string[] args)
             {
                 return Results.Conflict(new CancelShipmentResponse(
                     false,
-                    "Shipment is no longer active."));
+                    "Siuntos atšaukti nebegalima."));
             }
 
             if (shipmentStates.TryUpdate(shipmentCode, "Cancelled", currentState))
             {
                 return Results.Ok(new CancelShipmentResponse(
                     true,
-                    "Shipment cancelled."));
+                    "Siunta atšaukta."));
             }
         }
     })
@@ -168,4 +162,16 @@ static async Task RunServer(string[] args)
     .Produces<CancelShipmentResponse>(StatusCodes.Status409Conflict);
 
     await app.RunAsync();
+}
+
+static async Task<HttpResponseMessage> SendNotificationAsync(
+    HttpClient httpClient,
+    string apiUrl,
+    string apiKey,
+    ShippingStatusNotification notification)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Post, apiUrl);
+    request.Headers.Add("X-Api-Key", apiKey);
+    request.Content = JsonContent.Create(notification);
+    return await httpClient.SendAsync(request);
 }

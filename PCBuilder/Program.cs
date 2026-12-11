@@ -1,17 +1,58 @@
 using MySqlConnector;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc.Razor;
+using Microsoft.AspNetCore.Mvc;
 using PCBuilder.Authentication;
-using PCBuilder.Database;
 using PCBuilder.Data;
-using PCBuilder.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    WebRootPath = "Other/wwwroot"
+});
 
 builder.Services.AddControllersWithViews();
+builder.Services.Configure<RazorViewEngineOptions>(options =>
+{
+    options.ViewLocationFormats.Add("/Other/RazorViews/{1}/{0}.cshtml");
+    options.ViewLocationFormats.Add("/Other/RazorViews/Shared/{0}.cshtml");
+});
 builder.Services.AddHttpClient();
 builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Title = context.ProblemDetails.Title switch
+        {
+            "Bad Request" => "Neteisinga užklausa",
+            "Unauthorized" => "Prisijunkite iš naujo",
+            "Forbidden" => "Veiksmas negalimas",
+            "Not Found" => "Nerasta",
+            "Conflict" => "Konfliktas",
+            "Internal Server Error" => "Serverio klaida",
+            var title => title
+        };
+    };
+});
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var problemDetails = new ValidationProblemDetails(context.ModelState)
+        {
+            Title = "Neteisingi duomenys",
+            Status = StatusCodes.Status400BadRequest
+        };
+        foreach (var key in problemDetails.Errors.Keys.ToArray())
+        {
+            problemDetails.Errors[key] = ["Patikrinkite įvestus duomenis."];
+        }
+
+        return new BadRequestObjectResult(problemDetails);
+    };
+});
 
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -33,9 +74,6 @@ var connectionString = builder.Configuration.GetConnectionString("PCBuilder")
     ?? throw new InvalidOperationException(
         "Configure the ConnectionStrings:PCBuilder connection string.");
 
-builder.Services.AddSingleton(
-    new MySqlDataSourceBuilder(connectionString).Build());
-
 var efConnectionString = new MySqlConnectionStringBuilder(connectionString)
 {
     AllowUserVariables = true,
@@ -46,14 +84,9 @@ var efDataSource = new MySqlDataSourceBuilder(efConnectionString).Build();
 
 var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
 
-builder.Services.AddDbContext<OrdersDbContext>(options =>
-    options.UseMySql(efDataSource, serverVersion));
-
 builder.Services.AddDbContext<PcBuilderContext>(options =>
     options.UseMySql(efDataSource, serverVersion));
 
-builder.Services.AddScoped<IAuthService, AuthService>();
-builder.Services.AddScoped<IAccountsService, AccountsService>();
 builder.Services.AddScoped<ValidateAccountCookieEvents>();
 
 builder.Services.AddCors(options =>
@@ -93,11 +126,10 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapStaticAssets();
+app.UseStaticFiles();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}")
-    .WithStaticAssets();
+    pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.Run();

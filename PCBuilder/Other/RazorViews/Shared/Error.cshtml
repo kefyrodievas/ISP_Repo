@@ -1,0 +1,14 @@
+﻿@model ErrorViewModel
+@{
+    ViewData["Title"] = "Klaida";
+}
+
+<h1 class="text-danger">Klaida.</h1>
+<h2 class="text-danger">Įvyko klaida. Bandykite dar kartą vėliau.</h2>
+
+@if (Model.ShowRequestId)
+{
+    <p>
+        <strong>Užklausos numeris:</strong> <code>@Model.RequestId</code>
+    </p>
+}

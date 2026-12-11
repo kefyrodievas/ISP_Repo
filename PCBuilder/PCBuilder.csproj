@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <BaseOutputPath>Other\bin\</BaseOutputPath>
+    <IntermediateOutputPath>Other\obj\</IntermediateOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
