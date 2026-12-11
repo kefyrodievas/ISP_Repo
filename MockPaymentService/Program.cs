@@ -6,7 +6,7 @@ app.MapOpenApi();
 
 app.MapPost("/api/payments", (PaymentRequest request) =>
 {
-    return Results.Ok(new PaymentResponse(true, "Payment approved."));
+    return Results.Ok(new PaymentResponse(true, "Mokėjimas patvirtintas."));
 })
 .WithName("ProcessMockPayment")
 .WithSummary("Accept a mock payment request")
