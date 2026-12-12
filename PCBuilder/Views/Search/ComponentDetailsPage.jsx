@@ -12,6 +12,8 @@ function ComponentDetailsPage() {
   const { data: component, error, loading, reload } = useApi(`/api/catalog/parts/${id}`)
   const [updatedStock, setUpdatedStock] = useState(null)
   const [activeImage, setActiveImage] = useState(0)
+  const { data: builds, errorcomponent, loadingcomponent } = useApi(`/api/configurations`)
+  const [selectedConfiguration, setSelectedConfiguration] = useState(null)
 
   if (loading || error || !component) {
     return (
@@ -49,9 +51,39 @@ function ComponentDetailsPage() {
   const reviews = component.reviews
   const count = reviews.length
 
-  function HandleSelectConfiguration() {
+  function HandleOpenConfigurationBlock() {
     var block = document.getElementById("configuration-select-block");
-    block.style.display = "block";
+    if (block.style.display == "block") block.style.display = "none";
+    else if (block.style.display == "none") block.style.display = "block";
+  }
+
+  function HandleSelectConfiguration(id) {
+    if (selectedConfiguration != null) {
+      const r1 = document.getElementById(`configuration${selectedConfiguration}`);
+      r1.style.backgroundColor = "transparent";
+    }
+    const r = document.getElementById(`configuration${id}`);
+    r.style.backgroundColor = "#ebebeb";
+    setSelectedConfiguration(id);
+  }
+
+  async function HandleAddPartToConfiguration() {
+    if (selectedConfiguration != null) {
+      const result = await fetch(`/api/configurations/${selectedConfiguration}/part/${id}`,{
+          method: "PUT"
+        });
+      if (result.ok) {
+        alert("Kompiuterio dalis pridėta prie komplektacijos sėkmingai");
+      }
+      else alert("Nepavyko pridėti kompiuterio dalies prie komplektacijos");
+
+      const r = document.getElementById(`configuration${id}`);
+      r.style.backgroundColor = "#ebebeb";
+      setSelectedConfiguration(id);
+
+      var block = document.getElementById("configuration-select-block");
+      if (block.style.display == "block") block.style.display = "none";
+    }
   }
 
   return (
@@ -112,7 +144,7 @@ function ComponentDetailsPage() {
           <button
             type="button"
             className="primary-button"
-            onClick={() => HandleSelectConfiguration()}
+            onClick={HandleOpenConfigurationBlock}
           >
             Pridėti prie komplektacijos
           </button>
@@ -123,22 +155,29 @@ function ComponentDetailsPage() {
         </div>
 
         <div id="configuration-select-block" style={{display: "none", marginTop: "15px"}}>
-          <table className="orders-table" style={{width: "50%"}}>
-            <tbody>
-              <tr>
-                <td>1</td>
-                <td>Žaidimų kompiuteris</td>
-              </tr>
-            </tbody>
-          </table>
+          
+            {
+              builds != null ? (
+                builds.map(build =>
+                <table className="orders-table" style={{width: "50%"}}>
+                  <tbody>
+                    <tr id={`configuration${build.id}`} onClick={() => {HandleSelectConfiguration(build.id)}}>
+                      <td>{build.id}</td>
+                      <td>{build.name}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )) : (
+                errorcomponent == null ?
+                    (<h4>Išsaugotų komplektacijų nėra</h4>) :
+                    (<h4>errorcomponent</h4>)
+              )
+            }
+
           <button
             type="button"
             className="primary-button"
-            onClick={() => {
-              var block = document.getElementById("configuration-select-block");
-              block.style.display = "none";
-              alert("Šis veiksmas šiuo metu nepasiekiamas.")
-            }}
+            onClick={HandleAddPartToConfiguration}
           >
             Pridėti
           </button>

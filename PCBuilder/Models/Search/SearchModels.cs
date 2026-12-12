@@ -64,6 +64,21 @@ public class ConnectorType
     [Column("Pavadinimas")] public string Name { get; set; } = string.Empty;
 }
 
+[Table("Standartas")]
+public class Standard
+{
+    [Column("Id")] public int Id { get; set; }
+    [Column("Pavadinimas")] public string Name { get; set; } = string.Empty;
+}
+
+[Table("Jungties_tipo_standartas")]
+public class ConnectorTypeStandard
+{
+    [Column("Id")] public int Id { get; set; }
+    [Column("FK_Jungties_tipas")] public int ConnectorId { get; set; }
+    [Column("FK_Standartas")] public int StandardId { get; set; }
+}
+
 
 public static class PartCategory
 {

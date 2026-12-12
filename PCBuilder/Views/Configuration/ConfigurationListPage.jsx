@@ -1,56 +1,59 @@
-import ConfigurationCart from '../Orders/ConfigurationCart'
+import { useState, useEffect } from 'react';
 
-const builds = [
-    {
-        id: '1',
-        title: 'Žaidimų kompiuteris',
-        parts: [
-            {
-                id: 1,
-                name: 'AMD Ryzen 7 9700X',
-                quantity: 1,
-                price: 278.60,
-                discount: 0
-            },
-            {
-                id: 2,
-                name: 'NVIDIA GeForce RTX 4090',
-                quantity: 1,
-                price: 2235.70,
-                discount: 5
-            },
-            {
-                id: 3,
-                name: '8GB DDR4 atminties modulis',
-                quantity: 4,
-                price: 50.35,
-                discount: 0
-            }
-        ]
-    },
-]
+const URL = "/api/configurations";
 
 function ConfigurationListPage() {
+    const [builds, setBuilds] = useState([]);
+    const [loading, setLoading] = useState(true)
+    const [deleteId, setDeleteId] = useState(null);
 
-    function HandleDelete() {
-        if (confirm("Ar tikrai norite ištrinti komplektaciją?")) {
-            alert('Šis veiksmas šiuo metu nepasiekiamas.')
+    useEffect(() => {
+        async function loadBuilds() {
+            setLoading(true);
+
+            const response = await fetch(URL)
+            if (response.ok) {
+                setBuilds(await response.json());
+            }
+            else if (response.status === 401) {
+                alert("Norėdami peržiūrėti komplektacijas, prisijunkite kaip pirkėjas")
+            }
+            else {
+                alert("Įvyko klaida")
+            }
+
+            setLoading(false);
         }
-    }
+        loadBuilds();
 
+    }, []);
+
+    useEffect(() => {}, [deleteId])
+    
+    
+    async function HandleDelete() {
+        const response = await fetch(`${URL}/${deleteId}`, {
+                method: "DELETE"
+            })
+        if (response.ok) window.location.reload();
+        else alert(response.body);
+
+        setDeleteId(null);
+    }
+    
     return (
         <section className="orders-page">
             <div className="page-heading">
                 <h1>Komplektacijos</h1>
             </div>
-
+            
             <a className="primary-button"
                style={{margin: "15px"}}
                href="/configurations/new/build"
             >Kurti naują komplektaciją
             </a>
 
-            <div className="orders-table-container cfg-table">
+            <div className="orders-table-container">
 
                 <table className="orders-table">
                     <thead>
@@ -58,23 +61,21 @@ function ConfigurationListPage() {
                         <th>Komplektacija</th>
                         <th>Pavadinimas</th>
                         <th>Kompiuterio dalys</th>
-                        <th>Kiekis</th>
                         <th></th>
                         <th></th>
                     </tr>
                     </thead>
 
                     <tbody>
-                    {builds.map((build) => (
+                    {loading ? null : (builds.map((build) => (
                         <tr key={build.id}>
                             <td>{build.id}</td>
-                            <td>{build.title}</td>
+                            <td>{build.name}</td>
                             <td>
                                 <span className="order-components">
                                     {build.parts.map(part => part.name).slice(0, 3).join(', ') + '...'}
                                 </span>
                             </td>
-                            <td><ConfigurationCart build={build} /></td>
                             <td>
                                 <a
                                     href={`/configurations/${build.id}/build`}
@@ -84,10 +85,10 @@ function ConfigurationListPage() {
                                 </a>
                             </td>
                             <td>
-                                <button className="danger-button" onClick={() => HandleDelete()}>Ištrinti</button>
+                                <button className="danger-button" onClick={() => setDeleteId(build.id)}>Ištrinti</button>
                             </td>
                         </tr>
-                    ))}
+                    )))}
                     </tbody>
                 </table>
             </div>
@@ -95,8 +96,24 @@ function ConfigurationListPage() {
             <a href="/" className="secondary-button">
                 Į pagrindinį puslapį
             </a>
-        </section>
 
+            {deleteId != null && (
+                <div className="modal-overlay">
+                    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title">
+                        <h2 id="logout-title">Ar tikrai norite ištrinti komplektaciją? (id: {deleteId})</h2>
+                        <div className="modal-actions">
+                            <button type="button" className="secondary-button" onClick={() => setDeleteId(null)}>
+                                Atšaukti
+                            </button>
+                            <button type="button" className="danger-button" onClick={() => HandleDelete()}>
+                                Ištrinti
+                            </button>
+                        </div>
+                    </div>
+                </div>)}
+        </section>
+        
+        
     )
 }
 

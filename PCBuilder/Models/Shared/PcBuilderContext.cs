@@ -18,6 +18,9 @@ public class PcBuilderContext(DbContextOptions<PcBuilderContext> options) : DbCo
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderPart> OrderParts => Set<OrderPart>();
     public DbSet<OrderConfiguration> OrderConfigurations => Set<OrderConfiguration>();
+    public DbSet<PhysicalConnector> PhysicalConnectors => Set<PhysicalConnector>();
+    public DbSet<Standard> Standards => Set<Standard>();
+    public DbSet<ConnectorTypeStandard> ConnectorTypeStandards => Set<ConnectorTypeStandard>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,8 +43,9 @@ public class PcBuilderContext(DbContextOptions<PcBuilderContext> options) : DbCo
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Id).HasColumnName("Id");
             entity.Property(x => x.Name).HasColumnName("Pavadinimas");
+            entity.Property(x => x.Description).HasColumnName("Aprasymas");
             entity.Property(x => x.Price).HasColumnName("Kaina");
-            entity.Property<int>("OwnerId").HasColumnName("FK_Paskyra");
+            entity.Property(x => x.AccountId).HasColumnName("FK_Paskyra");
         });
 
         modelBuilder.Entity<ConfigurationPart>(entity =>

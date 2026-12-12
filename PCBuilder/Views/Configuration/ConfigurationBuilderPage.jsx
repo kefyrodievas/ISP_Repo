@@ -1,47 +1,32 @@
-import { useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 
-const builds = [
-    {
-        id: 1,
-        title: 'Žaidimų kompiuteris',
-        description: 'Mano pirma komplektacija',
-        price_limit: 3000,
-        parts: [
-            {
-                id: 1,
-                name: 'AMD Ryzen 7 9700X',
-                quantity: 1,
-                price: 278.60,
-                discount: 0
-            },
-            {
-                id: 2,
-                name: 'NVIDIA GeForce RTX 4090',
-                quantity: 1,
-                price: 2235.70,
-                discount: 5
-            },
-            {
-                id: 3,
-                name: '8GB DDR4 atminties modulis',
-                quantity: 4,
-                price: 50.35,
-                discount: 0
-            }
-        ]
-    }
-]
-
-// function HandleDelete(id) {
-//     alert('Šis veiksmas šiuo metu nepasiekiamas.')
-//     ref.current.close()
-// }
-
+const URL = "/api/configurations";
 
 function ConfigurationBuilderPage() {
     const { id } = useParams()
-    const build = builds.find((build) => build.id.toString() === id)
+    const [build, setBuild] = useState(null);
+    const [name, setName] = useState("");
+    const [description, setDescription] = useState("");
+    const [price, setPrice] = useState(0);
+    let navigate = useNavigate();
+
+    useEffect(() => {
+        async function getBuild() {
+            if (id != "new") {
+                const response = await fetch(`${URL}/${id}`);
+                if (response.ok) {
+                    const b = await response.json();
+                    setBuild(b);
+                    setName(b.name);
+                    setDescription(b.description);
+                    setPrice(b.price);
+                }
+                else alert("Nepavyko");
+            }
+        }
+        getBuild();
+    }, []);
 
     if (!build && id !== "new") {
         return (
@@ -71,31 +56,54 @@ function ConfigurationBuilderPage() {
         if (id !== "new") {
             build.parts.map(part => total += +(part.price * part.quantity * (1 - part.discount * 0.01)).toFixed(2))
         }
-        const [title, setTitle] = id === "new" ? 
-            useState("") : useState(build.title);
-        const [description, setDescription] = id === "new" ? 
-            useState("") : useState(build.description);
-        const [priceLimit, setPriceLimit] = id === "new" ?
-            useState(0) : useState(build.price_limit);
         
-        function HandleSave() {
-            alert('Šis veiksmas šiuo metu nepasiekiamas.')
+        async function HandleSave() {
+            if (id == "new") {
+                const request = await fetch(URL, {
+                    method: "POST",
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({name, description, price})
+                });
+
+                if (request.ok) {
+                    alert("issaugota");
+                    const b = await request.json();
+                    navigate(`/configurations`);
+                }
+                else alert("nepavyko issaugoti");
+            }
+            else {
+                const request = await fetch(`${URL}/${id}`, {
+                    method: "PUT",
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({name, description, price})
+                });
+
+                if (request.ok) {
+                    alert("issaugota");
+                }
+                else alert("nepavyko issaugoti");
+            }
         }
 
         let tr_flag;
         tr_flag = 0;
         
-        function HandleRowClick(_this){
+        function HandleRowClick(pid){
             if (tr_flag === 0){
-                location.replace("/catalog/" + id)
+                location.replace(`/catalog/${pid}`)
             }
         }
 
-        function HandleDelete(id){
+        async function HandleDelete(pid){
             tr_flag = 1;
             setTimeout(reset, 1000);
-            alert('Šis veiksmas šiuo metu nepasiekiamas.')
             
+            const response = await fetch(`${URL}/${id}/part/${pid}`, {
+                method: "DELETE"
+            })
+            if (!response.ok) alert(await response.text());
+            window.location.reload();
         }
         
         function reset(){
@@ -105,7 +113,7 @@ function ConfigurationBuilderPage() {
         function changeTitle(e) {
             var text = document.getElementById("changes-text");
             text.textContent = "Yra neišsaugotų pakeitimų";
-            setTitle(e.target.value)
+            setName(e.target.value)
         }
         
         function changeDescription(e) {
@@ -117,14 +125,24 @@ function ConfigurationBuilderPage() {
         function changePriceLimit(e) {
             var text = document.getElementById("changes-text");
             text.textContent = "Yra neišsaugotų pakeitimų";
-            setPriceLimit(e.target.value)
+            setPrice(e.target.value)
         }
         
-        function checkCompatibility() {
+        async function checkCompatibility() {
             var block = document.getElementById("compatibility-result-block");
             var text = document.getElementById("compatibility-result-text");
-            text.textContent = "Visos kompiuterio dalys dera";
-            text.style.color = "green"
+
+            const response = await fetch(`${URL}/${id}/compatibility`);
+            
+            const r = await response.json()
+
+            if (response.ok)
+                text.textContent = r;
+
+            console.log(r);
+            // else text.textContent = await response.text();
+
+            text.style.color = "green";
             block.style.display = "block";
         }
 
@@ -146,7 +164,7 @@ function ConfigurationBuilderPage() {
                                     <div className="payment-field">
                                         <input
                                             type="text"
-                                            value={title}
+                                            value={name}
                                             onChange={(e) => changeTitle(e)}
                                         />
                                     </div>
@@ -171,7 +189,8 @@ function ConfigurationBuilderPage() {
                                     <div className="payment-field" style={{width: "50%"}}>
                                         <input
                                             type="number"
-                                            value={priceLimit}
+                                            min = "0"
+                                            value={price}
                                             onChange={(e) => changePriceLimit(e)}
                                         />
                                     </div>
@@ -202,7 +221,7 @@ function ConfigurationBuilderPage() {
                                     <td>{part.price} €</td>
                                     <td style={{fontWeight: "normal", fontSize: "13px", color: "#465267"}}>{part.discount} %</td>
                                     <td>{+(part.price - part.price * part.discount * 0.01).toFixed(2)} €</td>
-                                    <td style={{padding: "7px"}}><button className="order-details-link" onClick={() => HandleDelete(build.id)}>Ištrinti</button></td>
+                                    <td style={{padding: "7px"}}><button className="order-details-link" onClick={() => HandleDelete(part.id)}>Ištrinti</button></td>
                                 </tr>
                                 )) : null
                             }
@@ -221,9 +240,9 @@ function ConfigurationBuilderPage() {
                                 <tr>
                                     <td>Bendra kaina ir kainos limitas</td>
                                     {
-                                        total > priceLimit ?
-                                        <td style={{color: "red"}}>{total} € / {priceLimit} €</td> : 
-                                        <td style={{color: "green"}}>{total} € / {priceLimit} €</td>
+                                        total > price ?
+                                        <td style={{color: "red"}}>{total} € / {price} €</td> : 
+                                        <td style={{color: "green"}}>{total} € / {price} €</td>
                                     }
                                     
                                 </tr>
