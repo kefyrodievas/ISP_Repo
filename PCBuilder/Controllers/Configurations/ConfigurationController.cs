@@ -19,28 +19,6 @@ public class ConfigurationController(PcBuilderContext db) : ControllerBase
     private readonly ComputerPartController _computerPartController = new(db);
     private readonly PriceController _priceController = new(db);
     private readonly DiscountController _discountController = new(db);
-    
-    // [HttpGet("")]
-    // public async Task<IActionResult> GetConfigurations()
-    // { 
-    //     Console.Write(BuyerAccountId);
-    //     return Ok(db.Configurations.AsNoTracking()
-    //         .Where(c => c.AccountId == BuyerAccountId)
-    //         .Select(c => new ConfigurationDto(
-    //             c.Id,
-    //             c.Name,
-    //             c.Description,
-    //             c.Price,
-    //              _computerPartController.GetConfigurationParts(c).Result
-    //                 .Select(part => new ComputerPartDto(
-    //                     part.Id,
-    //                     part.Name,
-    //                     _computerPartController.GetPartAmount(c, part).Result,
-    //                     _priceController.GetNewestComputerPartPrice(part).Result,
-    //                     _discountController.GetNewestComputerPartDiscount(part).Result
-    //                 ))
-    //         )));
-    // }
 
     [HttpGet("")]
     public async Task<IActionResult> GetConfigurations()

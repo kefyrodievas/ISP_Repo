@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ConfigurationCart from '../Orders/ConfigurationCart'
 
 const URL = "/api/configurations";
 
@@ -76,6 +77,7 @@ function ConfigurationListPage() {
                                     {build.parts.map(part => part.name).slice(0, 3).join(', ') + '...'}
                                 </span>
                             </td>
+                            <td><ConfigurationCart build={build.id} /></td>
                             <td>
                                 <a
                                     href={`/configurations/${build.id}/build`}
