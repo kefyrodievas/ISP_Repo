@@ -15,7 +15,7 @@ VALUES
     (1, 'tomas', 'Tomas', 'Jankauskas', 'tomas.jankauskas@example.test', 'AQAAAAIAAYagAAAAENgo5IyjGpNMEfLUqivD/O+RD1WBZU7hHugMAbcT545wg+iQsMxM4nYLToQ8J0HeJQ==', 'Pirkėjas', 0, '2025-01-14 09:20:00', '2026-11-20 18:12:00'),
     (2, 'ruta', 'Rūta', 'Petrauskaitė', 'ruta.petrauskaite@example.test', 'AQAAAAIAAYagAAAAEPmPn7PVP9eAh+W7wGqSZkhgDBh3GKcyL3lo4vzQiHkAWPM/4Wr2aA91ctqtQZhiiQ==', 'Pirkėjas', 0, '2025-02-02 12:05:00', '2026-11-18 10:30:00'),
     (3, 'mantas', 'Mantas', 'Kazlauskas', 'mantas.kazlauskas@example.test', 'AQAAAAIAAYagAAAAEDV9Tc+cCsiSqtHRsXh5/6KEj2BDoRy87XEekExBZ5WF6pFU33raOWDYdAmfr1Ltxw==', 'Pardavėjas', 0, '2024-09-10 08:15:00', '2026-11-21 14:25:00'),
-    (4, 'ieva', 'Ieva', 'Stankevičiūtė', 'ieva.stankeviciute@example.test', 'AQAAAAIAAYagAAAAEIGIYt4wxpTb8dlxSP6zee6cs4F09WQprWx16M6uFPIrtkY7cXtM4h2vM+W8WnO0HQ==', 'Pirkėjas', 0, '2025-04-22 16:40:00', '2026-10-02 09:00:00'),
+    (4, 'ieva', 'Ieva', 'Stankevičiūtė', 'ieva.stankeviciute@example.test', 'AQAAAAIAAYagAAAAEIGIYt4wxpTb8dlxSP6zee6cs4F09WQprWx16M6uFPIrtkY7cXtM4h2vM+W8WnO0HQ==', 'Pirkėjas', 0, '2025-04-22 16:40:00', '2026-11-18 10:30:00'),
     (5, 'lukas', 'Lukas', 'Vaitkus', 'lukas.vaitkus@example.test', 'AQAAAAIAAYagAAAAEE8cTkPxwysVgM3YSwqG2o5od23BXnRg9r7zrjfY7byuITUaCEH2Gu+SHTeWTy+eeA==', 'Pardavėjas', 0, '2024-12-03 11:10:00', '2026-11-19 20:05:00'),
     (6, 'agne', 'Agnė', 'Mikalauskienė', 'agne.mikalauskiene@example.test', 'AQAAAAIAAYagAAAAEB+7tpcsttydK4XQOospB0LU86lU2tyRIdRm5J+h5Q5cCGIlc/RpgXj/PQbx/ihl9g==', 'Pirkėjas', 0, '2025-06-17 13:35:00', '2026-11-22 08:45:00'),
     (7, 'darius', 'Darius', 'Rimkus', 'darius.rimkus@example.test', 'AQAAAAIAAYagAAAAELjsBOlIeqwgMjRt2P3wz3/m4AyMxnHyiDnacmhN0Pidm1SpVUb8lPwztqosVccv7w==', 'Administratorius', 0, '2024-03-01 07:55:00', '2026-11-23 09:10:00'),
@@ -68,32 +68,32 @@ VALUES
     (10, 'Kūrėjo darbo stotis', 'Komplektacija programavimui ir turinio kūrimui.', 1999.00, 2);
 
 INSERT INTO `Standartas`
-    (`Id`, `Pavadinimas`, `FK_Jungties_tipo_standartas`)
+    (`Id`, `Pavadinimas`)
 VALUES
-    (1, 'USB 2.0', NULL),
-    (2, 'USB 3.2 Gen 1', NULL),
-    (3, 'USB 3.2 Gen 2', NULL),
-    (4, 'USB Type-C', NULL),
-    (5, 'PCI Express 4.0', NULL),
-    (6, 'PCI Express 5.0', NULL),
-    (7, 'SATA III', NULL),
-    (8, '3 kontaktų ventiliatoriaus jungtis', NULL),
-    (9, '4 kontaktų PWM jungtis', NULL),
-    (10, 'ARGB 5 V jungtis', NULL);
+    (1, 'USB 2.0'),
+    (2, 'USB 3.2 Gen 1'),
+    (3, 'USB 3.2 Gen 2'),
+    (4, 'USB Type-C'),
+    (5, 'PCI Express 4.0'),
+    (6, 'PCI Express 5.0'),
+    (7, 'SATA III'),
+    (8, '3 kontaktų ventiliatoriaus jungtis'),
+    (9, '4 kontaktų PWM jungtis'),
+    (10, 'ARGB 5 V jungtis');
 
 INSERT INTO `Jungties_tipas`
-    (`Id`, `Pavadinimas`, `FK_Jungties_tipo_standartas`)
+    (`Id`, `Pavadinimas`)
 VALUES
-    (1, 'USB Type-A vidinė jungtis', NULL),
-    (2, 'USB 3.0 priekinio skydelio jungtis', NULL),
-    (3, 'USB Type-C priekinio skydelio jungtis', NULL),
-    (4, 'PCIe x16 lizdas', NULL),
-    (5, 'PCIe x1 lizdas', NULL),
-    (6, 'SATA duomenų lizdas', NULL),
-    (7, '4 kontaktų CPU_FAN lizdas', NULL),
-    (8, '4 kontaktų SYS_FAN lizdas', NULL),
-    (9, '5 V ARGB apšvietimo lizdas', NULL),
-    (10, '8 kontaktų EPS maitinimo jungtis', NULL);
+    (1, 'USB Type-A vidinė jungtis'),
+    (2, 'USB 3.0 priekinio skydelio jungtis'),
+    (3, 'USB Type-C priekinio skydelio jungtis'),
+    (4, 'PCIe x16 lizdas'),
+    (5, 'PCIe x1 lizdas'),
+    (6, 'SATA duomenų lizdas'),
+    (7, '4 kontaktų CPU_FAN lizdas'),
+    (8, '4 kontaktų SYS_FAN lizdas'),
+    (9, '5 V ARGB apšvietimo lizdas'),
+    (10, '8 kontaktų EPS maitinimo jungtis');
 
 INSERT INTO `Fizine_jungtis`
     (`Id`, `Kiekis`, `FK_Kompiuterio_dalis`, `FK_Jungties_tipas`)
@@ -110,7 +110,7 @@ VALUES
     (10, 2, 3, 10);
 
 INSERT INTO `Jungties_tipo_standartas`
-    (`Id`, `FK_Fizine_jungtis`, `FK_Standartas`)
+    (`Id`, `FK_Jungties_tipas`, `FK_Standartas`)
 VALUES
     (1, 1, 1),
     (2, 2, 2),
@@ -122,14 +122,6 @@ VALUES
     (8, 8, 9),
     (9, 9, 10),
     (10, 10, 6);
-
-UPDATE `Standartas`
-SET `FK_Jungties_tipo_standartas` = `Id`
-WHERE `Id` BETWEEN 1 AND 10;
-
-UPDATE `Jungties_tipas`
-SET `FK_Jungties_tipo_standartas` = `Id`
-WHERE `Id` BETWEEN 1 AND 10;
 
 INSERT INTO `Kaina`
     (`Id`, `Kaina`, `Nustatymo_data`, `FK_Kompiuterio_dalis`)
@@ -259,4 +251,46 @@ VALUES
     (9, 1, 9, 9),
     (10, 1, 10, 10);
 
+-- papildoma iš append.sql: penki tomo (Paskyra 1) užsakymai.
+-- Prekiu_suma = užsakytų dalių (naujausia Kaina) + užsakytų komplektacijų kainų suma.
+-- 11 Pristatytas:  d.1 429.00 + d.5 829.99 + d.4 104.90 + kompl.1 1499.99 = 2863.88
+-- 12 Sumokėtas:    d.3 219.99 + d.1 429.00 + kompl.1 1499.99 = 2148.98
+-- 13 Nesumokėtas:  d.4 104.90 + d.7 139.99 = 244.89
+-- 14 Atšauktas:    d.5 829.99 + d.3 219.99 + d.1 429.00 = 1478.97
+-- 15 Krepšelis:    d.8 74.50 + d.7 139.99 = 214.49 (adresas dar nenurodytas)
+
+INSERT INTO `Uzsakymas`
+    (`Id`, `Sukurimo_data`, `Apmokejimo_data`, `Pristatymo_data`, `Busena`,
+     `Prekiu_suma`, `Nuolaida`, `Bankas`, `Siuntos_kodas`, `FK_Paskyra`, `FK_Adresas`)
+VALUES
+    (11, '2026-11-08 10:00:00', '2026-11-09 11:00:00', '2026-11-13 15:00:00', 'Pristatytas', 2863.88, 0.00, 'Swedbank', 'LT100001', 1, 1),
+    (12, '2026-11-13 12:00:00', '2026-11-14 09:30:00', NULL, 'Sumokėtas', 2148.98, 0.00, 'SEB', 'LT100002', 1, 1),
+    (13, '2026-11-18 14:00:00', NULL, NULL, 'Nesumokėtas', 244.89, 0.00, NULL, NULL, 1, 1),
+    (14, '2026-11-20 16:00:00', NULL, NULL, 'Atšauktas', 1478.97, 0.00, NULL, NULL, 1, 1),
+    (15, '2026-11-23 09:00:00', NULL, NULL, 'Krepšelis', 214.49, 0.00, NULL, NULL, 1, NULL);
+
+INSERT INTO `Uzsakyta_dalis`
+    (`Id`, `Kiekis`, `FK_Uzsakymas`, `FK_Kompiuterio_dalis`)
+VALUES
+    (11, 1, 11, 1),
+    (12, 1, 11, 5),
+    (13, 1, 11, 4),
+    (14, 1, 12, 3),
+    (15, 1, 12, 1),
+    (16, 1, 13, 4),
+    (17, 1, 13, 7),
+    (18, 1, 14, 5),
+    (19, 1, 14, 3),
+    (20, 1, 14, 1),
+    (21, 1, 15, 8),
+    (22, 1, 15, 7);
+
+INSERT INTO `Uzsakyta_komplektacija`
+    (`Id`, `Kiekis`, `FK_Uzsakymas`, `FK_Komplektacija`)
+VALUES
+    (11, 1, 11, 1),
+    (12, 1, 12, 1);
+
 -- Every table in PCBuilder_db.sql now has at least 10 sample rows.
+-- Uzsakymas, Uzsakyta_dalis and Uzsakyta_komplektacija additionally contain
+-- tomas orders 11-15 (with parts 11-22 and configurations 11-12) from append.sql.
