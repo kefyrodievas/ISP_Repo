@@ -5,16 +5,14 @@ import { formatDate, formatEuro, formatNumber, formatStars } from '../../Service
 import './productLoading.css'
 import RatingSummary from '../Shared/RatingSummary'
 import ApiMessage from '../Shared/ApiMessage'
-import { saveCart } from '../../Services/Data/Orders/cartModel'
+import AddToCart from '../Orders/AddToCart'
 
 function ComponentDetailsPage() {
   const { id } = useParams()
-  const [addedQuantity, setAddedQuantity] = useState(null)
-  const [selectedQuantity, setSelectedQuantity] = useState(1)
   const { data: component, error, loading, reload } = useApi(`/api/catalog/parts/${id}`)
   const [activeImage, setActiveImage] = useState(0)
 
-  if (!component) {
+  if (loading || error || !component) {
     return (
       <section className="component-details-page">
         <div className="page-heading">
@@ -106,50 +104,7 @@ function ComponentDetailsPage() {
         </p>
 
         <div className="order-cancel-actions cart-product-actions">
-          <div className="cart-quantity-field">
-            <label htmlFor="product-quantity">Kiekis</label>
-            <div className="cart-quantity-control">
-              <button
-                type="button"
-                aria-label="Sumažinti kiekį"
-                disabled={selectedQuantity <= 1 || component.stock < 1}
-                onClick={() => setSelectedQuantity((old) => Math.max(1, old - 1))}
-              >−</button>
-              <input
-                id="product-quantity"
-                type="number"
-                min="1"
-                max={Math.max(1, component.stock)}
-                step="1"
-                value={selectedQuantity}
-                disabled={component.stock < 1}
-                onChange={(event) => {
-                  const value = Number(event.target.value)
-                  if (Number.isFinite(value)) {
-                    setSelectedQuantity(Math.min(component.stock, Math.max(1, Math.floor(value))))
-                  }
-                }}
-              />
-              <button
-                type="button"
-                aria-label="Padidinti kiekį"
-                disabled={selectedQuantity >= component.stock}
-                onClick={() => setSelectedQuantity((old) => Math.min(component.stock, old + 1))}
-              >+</button>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={component.stock < 1 || price === null}
-            onClick={() => {
-              const quantity = Math.min(selectedQuantity, component.stock)
-              saveCart(component.id, quantity)
-              setAddedQuantity(quantity)
-            }}
-          >
-            Į krepšelį
-          </button>
+          <AddToCart key={component.id} product={component} />
 
           <button
             type="button"
@@ -185,10 +140,6 @@ function ComponentDetailsPage() {
             Pridėti
           </button>
         </div>
-
-        {addedQuantity !== null && (
-          <p role="status" className="component-stock">Įdėta į krepšelį: {addedQuantity} vnt.</p>
-        )}
 
         <p className="component-description">{component.description}</p>
 

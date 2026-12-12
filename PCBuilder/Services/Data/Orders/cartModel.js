@@ -1,73 +1,64 @@
-import { computerParts } from '../Shared/mockData'
+const key = buyerId => 'pcbuilder-cart:' + buyerId
+export const itemKey = item => item.type + ':' + item.id
 
-const CART_KEY = 'pcbuilder-demo-cart'
-const PREVIOUS_CART_KEY = 'pcbuilder-cart'
-const VALID_TYPES = new Set(['part', 'configuration'])
-
-function parseEntry(value) {
+export function getCart(buyerId) {
+  const raw = sessionStorage.getItem(key(buyerId))
+  if (!raw) return []
   try {
-    const saved = JSON.parse(value)
-    const item = Array.isArray(saved?.items)
-      ? saved.items[0]
-      : saved?.partId && saved?.quantity
-        ? { type: 'part', id: saved.partId, quantity: saved.quantity }
-        : saved
-
-    const type = item?.type || 'part'
-    const id = Number(item?.id ?? item?.partId)
-    const quantity = Number(item?.quantity)
-    if (!VALID_TYPES.has(type) || !Number.isInteger(id) || id < 1 ||
-        !Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
-      return null
-    }
-
-    return { type, id, quantity }
+    const items = JSON.parse(raw)
+    const seen = new Set()
+    if (!Array.isArray(items)) return []
+    return items.filter(item => {
+      if (!['part', 'configuration'].includes(item?.type) ||
+          !Number.isSafeInteger(item.id) || item.id < 1 ||
+          !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100 ||
+          seen.has(itemKey(item))) return false
+      seen.add(itemKey(item))
+      return true
+    })
   } catch {
-    return null
+    return []
   }
 }
 
-function readEntry() {
-  try {
-    const oldEntry = sessionStorage.getItem(CART_KEY)
-    if (oldEntry !== null) return parseEntry(oldEntry)
-    return parseEntry(sessionStorage.getItem(PREVIOUS_CART_KEY))
-  } catch {
-    return null
+export function storeCart(buyerId, items) {
+  if (items.length) sessionStorage.setItem(key(buyerId), JSON.stringify(items))
+  else sessionStorage.removeItem(key(buyerId))
+}
+
+export function partQuantity(items, id) {
+  return items.find(item => item.type === 'part' && item.id === id)?.quantity ?? 0
+}
+
+export function quantityError(quantity, stock, current) {
+  if (!Number.isInteger(stock) || stock < 0) return 'Nepavyko nustatyti likučio.'
+  if (stock === 0) return 'Šios prekės sandėlyje nebėra.'
+  if (!Number.isInteger(quantity) || quantity < 1) return 'Įveskite sveiką skaičių nuo 1.'
+  const limit = Math.min(stock, 100)
+  if (current > stock) return `Sandėlyje liko ${stock} vnt. Patikrinkite kiekį krepšelyje.`
+  if (current === limit) return `Krepšelyje jau yra maksimalus kiekis (${limit} vnt.).`
+  if (quantity + current > limit) {
+    return current
+      ? `Krepšelyje jau yra ${current} vnt. Galite pridėti dar ${limit - current} vnt.`
+      : `Galite įdėti iki ${limit} vnt.`
   }
+  return ''
 }
 
-export function saveCartItem(type, id, quantity = 1) {
-  const parsedId = Number(id)
-  const parsedQuantity = Number(quantity)
-  if (!VALID_TYPES.has(type) || !Number.isInteger(parsedId) || parsedId < 1 ||
-      !Number.isInteger(parsedQuantity) || parsedQuantity < 1 || parsedQuantity > 100) {
-    return
-  }
-
-  const entry = type === 'part'
-    ? { partId: parsedId, quantity: parsedQuantity }
-    : { type, id: parsedId, quantity: parsedQuantity }
-  sessionStorage.setItem(CART_KEY, JSON.stringify(entry))
-  sessionStorage.removeItem(PREVIOUS_CART_KEY)
+export function addPart(buyerId, id, quantity, stock) {
+  const items = getCart(buyerId)
+  const current = partQuantity(items, id)
+  const error = quantityError(quantity, stock, current)
+  if (error) throw new Error(error)
+  const total = current + quantity
+  if (current) items.find(item => item.type === 'part' && item.id === id).quantity = total
+  else items.push({ type: 'part', id, quantity })
+  storeCart(buyerId, items)
+  return total
 }
 
-export function saveCart(partId, quantity) {
-  saveCartItem('part', partId, quantity)
-}
-
-export function removeCart() {
-  sessionStorage.removeItem(CART_KEY)
-  sessionStorage.removeItem(PREVIOUS_CART_KEY)
-}
-
-export function getCart() {
-  const entry = readEntry()
-  if (!entry) return null
-
-  const part = entry.type === 'part'
-    ? computerParts.find((item) => item.id === entry.id) || null
-    : null
-
-  return { ...entry, part }
+export function cartTotal(rows) {
+  if (rows.some(row => !row.quote)) return null
+  return rows.reduce((sum, { quote }) =>
+    sum + Math.round(quote.productSum * 100) - Math.round(quote.discount * 100), 0) / 100
 }

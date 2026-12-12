@@ -1,18 +1,11 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatEuro, formatNumber } from '../../Services/Utilities/Shared/format'
 import RatingStars from '../Shared/RatingStars'
-import { saveCart } from '../../Services/Data/Orders/cartModel'
+import AddToCart from '../Orders/AddToCart'
 
 function CatalogProductCard({ product, view }) {
-  const [added, setAdded] = useState(false)
   const link = `/catalog/${product.id}`
   const inStock = product.stock > 0
-
-  function HandleAddToCart() {
-    saveCart(product.id, 1)
-    setAdded(true)
-  }
 
   return (
     <article className={view === 'list' ? 'catalog-card is-list' : 'catalog-card'}>
@@ -69,14 +62,7 @@ function CatalogProductCard({ product, view }) {
           )}
         </div>
 
-        <button
-          type="button"
-          className="primary-button catalog-cart-button"
-          disabled={!inStock || product.price === null}
-          onClick={HandleAddToCart}
-        >
-          {added ? 'Pridėta ✓' : 'Į krepšelį'}
-        </button>
+        <AddToCart key={product.id} product={product} compact />
       </div>
     </article>
   )

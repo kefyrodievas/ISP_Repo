@@ -1,242 +1,140 @@
+import './cartNotice.css'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-
 import { formatEuro } from '../../Services/Utilities/Shared/format'
-import { getCart, removeCart } from '../../Services/Data/Orders/cartModel'
+import { cartTotal, getCart, itemKey, storeCart } from '../../Services/Data/Orders/cartModel'
+import { createOrder, getQuote } from '../../Services/Api/Orders/cartApi'
 import { useAuth } from '../Shared/authContext'
 
-const API_URL = '/api/orders'
-
-function getUserErrorMessage(path, status, method) {
-  if (status === 401) return 'Prisijungimo laikas baigėsi. Prisijunkite iš naujo.'
-  if (status === 403) return 'Šio veiksmo atlikti negalima.'
-  if (path.startsWith('/parts/')) {
-    return 'Prekės informacijos rasti nepavyko. Bandykite dar kartą.'
-  }
-  if (path.startsWith('/configurations/')) {
-    return 'Komplektacijos informacijos rasti nepavyko. Bandykite dar kartą.'
-  }
-  if (method === 'POST' && path === '') {
-    return 'Užsakymo sukurti nepavyko. Patikrinkite prekės prieinamumą ir bandykite dar kartą.'
-  }
-  if (status === 404) return 'Užsakymas nerastas arba jo peržiūrėti negalima.'
-  if (status === 400) return 'Patikrinkite įvestus duomenis ir bandykite dar kartą.'
-  return 'Nepavyko atlikti veiksmo. Bandykite dar kartą vėliau.'
+function insufficient({ item, quote }) {
+  return quote?.stockQuantity != null && item.quantity > quote.stockQuantity
 }
 
-async function request(path, options = {}) {
-  let response
-  try {
-    response = await fetch(`${API_URL}${path}`, options)
-  } catch (error) {
-    if (error.name === 'AbortError') throw error
-    throw new Error('Nepavyko atlikti veiksmo. Patikrinkite interneto ryšį ir bandykite dar kartą.', { cause: error })
-  }
-
-  if (!response.ok) {
-    const error = new Error(getUserErrorMessage(path, response.status, options.method))
-    error.status = response.status
-    throw error
-  }
-
-  if ((response.headers.get('content-type') || '').includes('json')) {
-    try {
-      return await response.json()
-    } catch (error) {
-      throw new Error('Nepavyko gauti užsakymo informacijos. Bandykite dar kartą.', { cause: error })
-    }
-  }
-  return null
+export default function CartPage() {
+  const { user, isLoading } = useAuth()
+  if (isLoading || !user) return null
+  return <BuyerCart key={user.id} buyerId={user.id} />
 }
 
-function getCartPart(partId, quantity, signal) {
-  const query = new URLSearchParams({ quantity: String(quantity) })
-  return request(`/parts/${encodeURIComponent(partId)}?${query}`, { signal })
-}
-
-function getCartConfiguration(configurationId, quantity, signal) {
-  const query = new URLSearchParams({ quantity: String(quantity) })
-  return request(`/configurations/${encodeURIComponent(configurationId)}?${query}`, { signal })
-}
-
-function createOrder(items) {
-  return request('', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items }),
-  }).then((order) => {
-    if (!order?.id) {
-      throw new Error('Užsakymo sukurti nepavyko. Bandykite dar kartą.')
-    }
-    return order
+function BuyerCart({ buyerId }) {
+  const [rows, setRows] = useState(() => {
+    try { return getCart(buyerId).map(item => ({ item })) } catch { return null }
   })
-}
-
-function CartPage() {
-  const { user, isLoading: isAuthLoading } = useAuth()
-  const [cart, setCart] = useState(getCart)
-  const [quote, setQuote] = useState(null)
-  const [quoteError, setQuoteError] = useState('')
-  const [isLoadingQuote, setIsLoadingQuote] = useState(Boolean(getCart()))
-  const [isCreatingOrder, setIsCreatingOrder] = useState(false)
   const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (!cart) {
-      setQuote(null)
-      setQuoteError('')
-      setIsLoadingQuote(false)
-      return undefined
-    }
-
     const controller = new AbortController()
-    setIsLoadingQuote(true)
-    setQuote(null)
-    setQuoteError('')
-
-    const getQuote = cart.type === 'configuration' ? getCartConfiguration : getCartPart
-    getQuote(cart.id, cart.quantity, controller.signal)
-      .then(setQuote)
-      .catch((requestError) => {
-        if (requestError.name !== 'AbortError') {
-          setQuoteError(requestError.message)
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoadingQuote(false)
-      })
-
+    const { signal } = controller
+    let items
+    try { items = getCart(buyerId) } catch { return }
+    for (const item of items) {
+      const update = changes => {
+        if (!signal.aborted) setRows(previous => previous?.map(row =>
+          itemKey(row.item) === itemKey(item) ? { ...row, ...changes } : row))
+      }
+      getQuote(item, signal)
+        .then(quote => update({ quote }))
+        .catch(reason => update({ error: reason.message }))
+    }
     return () => controller.abort()
-  }, [cart])
+  }, [buyerId])
 
-  function handleRemove() {
-    removeCart()
-    setCart(null)
-    setError('')
-  }
+  if (!rows) return <p role="alert">Nepavyko pasiekti naršyklėje saugomo krepšelio.</p>
+  const total = cartTotal(rows)
+  const loading = rows.some(row => !row.quote && !row.error)
+  const blocked = pending || !rows.length || total === null || rows.some(insufficient)
 
-  async function handleCreateOrder() {
-    if (isAuthLoading || !cart || !quote) return
-    if (!user) {
-      navigate('/login', { state: { from: { pathname: '/cart' } } })
-      return
-    }
-
-    setError('')
-    setIsCreatingOrder(true)
+  function remove(item) {
+    const remaining = rows.filter(row => itemKey(row.item) !== itemKey(item))
     try {
-      const order = await createOrder([{
-        type: cart.type,
-        id: cart.id,
-        quantity: cart.quantity,
-      }])
-      removeCart()
-      setCart(null)
-      navigate(`/orders/${order.id}`)
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setIsCreatingOrder(false)
+      storeCart(buyerId, remaining.map(row => row.item))
+      setRows(remaining)
+      setError('')
+    } catch {
+      setError('Nepavyko pašalinti prekės iš krepšelio.')
     }
   }
 
-  if (!cart) {
-    return (
-      <section className="cart-page">
-        <div className="page-heading">
-          <h1>Krepšelis</h1>
-          <p>Čia matysite savo pasirinktą prekę.</p>
-        </div>
-        <div className="cart-panel">
-          <p>Krepšelis tuščias. Pasirinkite prekę kataloge.</p>
-          <Link to="/catalog" className="primary-button">Į komponentų katalogą</Link>
-        </div>
-      </section>
-    )
+  async function submit() {
+    if (blocked) return
+    setPending(true)
+    setError('')
+    try {
+      const items = rows.map(row => row.item)
+      const order = await createOrder(items)
+      try {
+        const latest = getCart(buyerId)
+        const remaining = latest.map(item => {
+          const ordered = items.find(line => itemKey(line) === itemKey(item))
+          return { ...item, quantity: item.quantity - (ordered?.quantity ?? 0) }
+        }).filter(item => item.quantity > 0)
+        storeCart(buyerId, remaining)
+      } catch {
+        setError(`Užsakymas Nr. ${order.id} sukurtas, bet krepšelio išvalyti nepavyko. Užsakymo nekartokite.`)
+        return
+      }
+      navigate('/orders/' + order.id)
+    } catch (reason) {
+      setError(reason.message)
+      setPending(false)
+    }
   }
-
-  const detailPath = cart.type === 'configuration'
-    ? `/configurations/${cart.id}/build`
-    : `/catalog/${cart.id}`
-  const itemName = quote?.name || cart.part?.name ||
-    (cart.type === 'configuration' ? `Komplektacija #${cart.id}` : `Prekė #${cart.id}`)
-  const total = quote ? quote.productSum - quote.discount : null
-  const hasInsufficientStock = quote?.stockQuantity !== null &&
-    quote?.stockQuantity !== undefined && cart.quantity > quote.stockQuantity
 
   return (
     <section className="cart-page">
-      <div className="page-heading">
-        <h1>Krepšelis</h1>
-        <p>Peržiūrėkite pasirinktą kompiuterio dalį ir kiekį.</p>
-      </div>
+      <div className="page-heading"><h1>Krepšelis</h1></div>
       <div className="cart-panel">
-        {(error || quoteError) && (
-          <p role="alert" className="catalog-error">{error || quoteError}</p>
-        )}
-        {!isAuthLoading && !user && (
-          <p>Norėdami pateikti užsakymą, <Link to="/login">prisijunkite</Link>.</p>
-        )}
-        {isLoadingQuote && <p role="status">Gaunama prekės informacija...</p>}
-        {hasInsufficientStock && (
-          <p role="alert" className="catalog-error">Nepakanka pasirinktos prekės kiekio sandėlyje.</p>
-        )}
-        <div className="cart-table-wrapper">
-          <table className="cart-table">
-            <thead>
-              <tr>
-                <th>Prekė</th>
-                <th>Kiekis</th>
-                <th>Vieneto kaina</th>
-                <th>Suma</th>
-                <th>Veiksmai</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>
-                  <Link to={detailPath} className="cart-product-link">{itemName}</Link>
-                </td>
-                <td>{cart.quantity} vnt.</td>
-                <td>
-                  {quote && quote.discountPercent > 0 ? (
-                    <>
+        {error && <p role="alert" className="cart-notice">{error}</p>}
+        {!rows.length ? <>
+          <p role="status">Krepšelis tuščias. Pasirinkite prekę kataloge.</p>
+          <Link to="/catalog" className="primary-button">Į komponentų katalogą</Link>
+        </> : <>
+          {loading && <p role="status">Tikrinamos kainos ir likučiai…</p>}
+          <div className="cart-table-wrapper">
+            <table className="cart-table">
+              <thead><tr>
+                <th>Prekė</th><th>Kiekis</th><th>Vieneto kaina</th><th>Suma</th><th>Veiksmai</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(row => {
+                  const { item, quote } = row
+                  const configuration = item.type === 'configuration'
+                  const path = configuration ? '/configurations/' + item.id + '/build' : '/catalog/' + item.id
+                  const name = quote?.name || (configuration ? 'Komplektacija #' : 'Prekė #') + item.id
+                  return <tr key={itemKey(item)}>
+                    <td>
+                      <Link to={path} className="cart-product-link">{name}</Link>
+                      {row.error && <p role="alert" className="cart-notice">{row.error}</p>}
+                      {insufficient(row) && <p role="alert" className="cart-notice">
+                        Sandėlyje liko {quote.stockQuantity} vnt. Pašalinkite prekę ir pasirinkite mažesnį kiekį.
+                      </p>}
+                    </td>
+                    <td>{item.quantity} vnt.</td>
+                    <td>{quote && quote.discountPercent > 0 ? <>
                       <del>{formatEuro(quote.unitPrice)}</del>{' '}
                       {formatEuro(quote.unitPrice * (1 - quote.discountPercent / 100))}
-                    </>
-                  ) : quote ? formatEuro(quote.unitPrice) : '—'}
-                </td>
-                <td><strong>{total === null ? '—' : formatEuro(total)}</strong></td>
-                <td>
-                  <button type="button" className="danger-button" onClick={handleRemove}>
-                    Pašalinti
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div className="cart-total">
-          <span>Iš viso</span>
-          <strong>{total === null ? '—' : formatEuro(total)}</strong>
-        </div>
-        <div className="cart-actions">
-          <Link to={detailPath} className="secondary-button">
-            Grįžti į prekę
-          </Link>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={handleCreateOrder}
-            disabled={isAuthLoading || isLoadingQuote || !quote || Boolean(quoteError) || isCreatingOrder || hasInsufficientStock}
-          >
-            {isCreatingOrder ? 'Kuriamas užsakymas...' : 'Kurti užsakymą'}
-          </button>
-        </div>
+                    </> : quote ? formatEuro(quote.unitPrice) : '—'}</td>
+                    <td><strong>{quote ? formatEuro(cartTotal([row])) : '—'}</strong></td>
+                    <td><button type="button" className="danger-button" disabled={pending}
+                      aria-label={'Pašalinti prekę ' + name} onClick={() => remove(item)}>Pašalinti prekę</button></td>
+                  </tr>
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="cart-total" aria-live="polite">
+            <span>Iš viso</span><strong>{total === null ? '—' : formatEuro(total)}</strong>
+          </div>
+          <div className="cart-actions">
+            <Link to="/catalog" className="secondary-button">Tęsti apsipirkimą</Link>
+            <button type="button" className="primary-button" onClick={submit} disabled={blocked}>
+              {pending ? 'Kuriamas užsakymas…' : 'Kurti užsakymą'}
+            </button>
+          </div>
+        </>}
       </div>
     </section>
   )
 }
-
-export default CartPage
