@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <BaseOutputPath>Other\bin\</BaseOutputPath>
     <IntermediateOutputPath>Other\obj\</IntermediateOutputPath>
+    <UserSecretsId>a06285d5-f0ea-4240-ad08-020463bc8116</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

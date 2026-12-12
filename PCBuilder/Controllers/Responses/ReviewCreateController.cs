@@ -5,7 +5,8 @@ using PCBuilder.Models;
 
 namespace PCBuilder.Controllers;
 
-public sealed class ReviewCreateController(PcBuilderContext db) : ReviewWriteControllerBase(db)
+public sealed class ReviewCreateController(PcBuilderContext db, RatingController ratings)
+    : ReviewWriteControllerBase(db, ratings)
 {
     [HttpPost]
     public async Task<IActionResult> Create(int partId, [FromBody] ReviewInput input)

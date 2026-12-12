@@ -16,3 +16,7 @@ export function saveReview(id, reviewId, input) {
 export function deleteReview(id, reviewId) {
   return apiRequest(path(id) + '/' + reviewId, { method: 'DELETE' })
 }
+
+export function useReviewInsights(id) {
+  return useApi(path(id) + '/insights')
+}

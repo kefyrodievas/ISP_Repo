@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatEuro, formatNumber, formatStars } from '../../Services/Utilities/Shared/format'
+import { formatEuro, formatNumber } from '../../Services/Utilities/Shared/format'
+import RatingStars from '../Shared/RatingStars'
 import { saveCart } from '../../Services/Data/Orders/cartModel'
 
 function CatalogProductCard({ product, view }) {
@@ -29,12 +30,12 @@ function CatalogProductCard({ product, view }) {
         </h3>
         <span className="catalog-card-manufacturer">{product.manufacturer}</span>
 
-        <span className="rating-stars" title={`Reitingas ${formatNumber(product.rating)} iš 5`}>
-          {formatStars(product.rating)}
-          <span>
-            {product.reviewCount > 0 ? `(${product.reviewCount})` : '(nėra atsiliepimų)'}
-          </span>
-        </span>
+        <div className="catalog-rating">
+          <RatingStars average={product.rating || 0} compact />
+          {product.rating > 0
+            ? <span>{product.rating.toLocaleString('lt-LT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} iš 5</span>
+            : <span>Neįvertinta</span>}
+        </div>
 
         {view === 'list' && (
           <>

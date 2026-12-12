@@ -1,0 +1,134 @@
+.rating-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 490px;
+  max-width: 650px;
+  min-width: 0;
+  gap: 18px 28px;
+  margin: 0 0 24px;
+  color: #202938;
+  font-size: 15px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.reviews-preview-toolbar > .rating-summary {
+  margin-bottom: 0;
+}
+
+.rating-summary-main {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  color: #536176;
+  font-size: 14px;
+}
+
+.rating-summary-score {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 16px;
+}
+
+.rating-summary-score strong {
+  color: #172338;
+  font-size: 38px;
+  line-height: 1.05;
+  letter-spacing: -1px;
+}
+
+.rating-summary-stars {
+  display: flex;
+  gap: 4px;
+}
+
+.rating-summary-stars svg {
+  display: block;
+  flex: none;
+}
+
+.rating-summary-sources {
+  flex: 1 1 310px;
+  min-width: 0;
+}
+
+.rating-summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.25rem 4.375rem;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.rating-summary-row > :not(:first-child) {
+  text-align: right;
+}
+
+.rating-summary-row > :nth-child(2) {
+  color: #536176;
+}
+
+.rating-summary-head {
+  color: #536176;
+  font-weight: 600;
+  font-size: 13px;
+  padding-top: 0;
+}
+
+.rating-summary-sources details,
+.rating-summary-sources small {
+  display: block;
+  margin-top: 9px;
+  color: #536176;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.rating-summary-sources summary {
+  cursor: pointer;
+  color: #245ebc;
+  width: fit-content;
+}
+
+.rating-summary-sources summary:hover {
+  text-decoration: underline;
+}
+
+.rating-summary-sources details div {
+  padding-top: 6px;
+}
+
+@media (max-width: 520px) {
+  .rating-summary-row {
+    grid-template-columns: minmax(0, 1fr) 46px 62px;
+    font-size: 14px;
+    gap: 6px;
+  }
+
+  .rating-summary-head {
+    font-size: 12px;
+  }
+
+  .rating-summary-main {
+    justify-items: center;
+    width: 100%;
+  }
+}
+
+.catalog-rating {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  color: #465267;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-summary-stars.compact {
+  gap: 2px;
+}

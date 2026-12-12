@@ -8,14 +8,23 @@ namespace PCBuilder.Controllers;
 
 [ApiController]
 [Route("api/reviews/part/{partId:int}")]
-public sealed class ReviewsController(PcBuilderContext db) : ControllerBase
+public sealed class ReviewsController(PcBuilderContext db, RatingController ratings) : ControllerBase
 {
+    [HttpGet("insights")]
+    public async Task<IActionResult> GetInsights(int partId)
+    {
+        var part = await db.ComputerParts.AsNoTracking().Where(p => p.Id == partId)
+            .Select(p => new { p.Manufacturer, p.Model }).SingleOrDefaultAsync();
+        if (part is null) return NotFound(new { message = "Prekė nerasta." });
+        return Ok(await ratings.GetInsightsAsync(part.Manufacturer, part.Model));
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetReviews(int partId)
     {
         var part = await db.ComputerParts.AsNoTracking()
             .Where(p => p.Id == partId)
-            .Select(p => new { p.Id, p.Name, p.Rating })
+            .Select(p => new { p.Id, p.Name, p.Manufacturer, p.Model })
             .SingleOrDefaultAsync();
         if (part is null) return NotFound(new { message = "Prekė nerasta." });
 
@@ -30,6 +39,7 @@ public sealed class ReviewsController(PcBuilderContext db) : ControllerBase
                 Author = r.Account.Username,
                 CanManage = buyer && r.AccountId == accountId
             }).ToListAsync();
-        return Ok(new { part.Id, part.Name, part.Rating, canCreate = buyer, reviews });
+        var ratingSummary = await ratings.RefreshAsync(partId, part.Manufacturer, part.Model);
+        return Ok(new { part.Id, part.Name, rating = ratingSummary.Average, ratingSummary, canCreate = buyer, reviews });
     }
 }

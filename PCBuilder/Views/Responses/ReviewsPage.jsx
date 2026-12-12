@@ -1,6 +1,8 @@
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useReviews } from '../../Services/Api/Responses/reviewsApi'
 import { formatDate, formatStars } from '../../Services/Utilities/Shared/format'
+import RatingSummary from '../Shared/RatingSummary'
+import ReviewInsights from '../Shared/ReviewInsights'
 import ApiMessage from '../Shared/ApiMessage'
 
 export default function ReviewsPage() {
@@ -15,15 +17,13 @@ export default function ReviewsPage() {
       <div className="page-heading"><h1>Atsiliepimai</h1><p>{data.name}</p></div>
       {state?.message && <p role="status">{state.message}</p>}
       <div className="component-info-card">
-        <div className="reviews-summary">
-          {data.reviews.length > 0 && <><span className="rating-stars">{formatStars(data.rating)}</span>
-            {data.rating.toFixed(1)} iš 5 ({data.reviews.length})</>}
-        </div>
+        <RatingSummary summary={data.ratingSummary} />
+        <ReviewInsights key={data.id} part={data} />
         <div className="reviews-top-actions">
           <Link to={product} className="secondary-button">Grįžti į prekę</Link>
           {data.canCreate && <Link to={product + '/reviews/new'} className="primary-button">Rašyti atsiliepimą</Link>}
         </div>
-        {data.reviews.length === 0 && <p className="reviews-empty">Šiai prekei atsiliepimų kol kas nėra.</p>}
+        {data.reviews.length === 0 && <p className="reviews-empty">„PC Builder“ atsiliepimų apie šią prekę dar nėra.</p>}
         <div className="reviews-list">
           {data.reviews.map(review => (
             <article key={review.id} className="review-card">

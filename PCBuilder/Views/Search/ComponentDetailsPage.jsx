@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useApi } from '../../Services/Api/Shared/apiClient'
 import { formatDate, formatEuro, formatNumber, formatStars } from '../../Services/Utilities/Shared/format'
+import './productLoading.css'
+import RatingSummary from '../Shared/RatingSummary'
 import ApiMessage from '../Shared/ApiMessage'
 import { saveCart } from '../../Services/Data/Orders/cartModel'
 
@@ -20,7 +22,19 @@ function ComponentDetailsPage() {
           <p>Peržiūrėkite išsamią kompiuterio dalies informaciją.</p>
         </div>
 
-        <ApiMessage error={loading ? null : error} onRetry={reload} />
+        {loading ? (
+          <div className="component-info-card product-loading" role="status">
+            <div className="product-loading-label">Įkeliama prekės informacija…</div>
+            <div className="product-loading-preview" aria-hidden="true">
+              <span className="product-loading-title" />
+              <span className="product-loading-price" />
+              <span className="product-loading-action" />
+              <span className="product-loading-line" />
+              <span className="product-loading-line" />
+              <span className="product-loading-line" />
+            </div>
+          </div>
+        ) : <ApiMessage error={error} onRetry={reload} />}
 
         <div className="price-history-actions">
           <a href="/catalog" className="secondary-button">
@@ -214,18 +228,7 @@ function ComponentDetailsPage() {
         <h2 className="component-section-heading">Atsiliepimai</h2>
 
         <div className="reviews-preview-toolbar">
-          <div className="reviews-summary">
-            {count > 0 ? (
-              <>
-                <span className="rating-stars">{formatStars(component.rating)}</span>
-                <span>
-                  {component.rating.toFixed(1)} iš 5 ({count} atsiliepim{count === 1 ? 'as' : 'ai'})
-                </span>
-              </>
-            ) : (
-              <span>Atsiliepimų kol kas nėra</span>
-            )}
-          </div>
+          <RatingSummary summary={component.ratingSummary} />
 
           <Link to={`/catalog/${component.id}/reviews`} className="review-link-button">
             Visi atsiliepimai
@@ -233,7 +236,7 @@ function ComponentDetailsPage() {
         </div>
 
         {count === 0 ? (
-          <div className="reviews-empty">Šiai daliai atsiliepimų kol kas nėra.</div>
+          <div className="reviews-empty">„PC Builder“ atsiliepimų apie šią prekę dar nėra.</div>
         ) : (
           <div className="reviews-list">
             {reviews.map((review) => (

@@ -19,6 +19,12 @@ builder.Services.Configure<RazorViewEngineOptions>(options =>
     options.ViewLocationFormats.Add("/Other/RazorViews/Shared/{0}.cshtml");
 });
 builder.Services.AddHttpClient();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient("SerpApi", client => client.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
+builder.Services.AddSingleton<PCBuilder.Services.ExternalReviewsApi>();
+builder.Services.AddScoped<PCBuilder.Controllers.RatingController>();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails(options =>
 {

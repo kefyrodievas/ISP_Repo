@@ -8,7 +8,7 @@ using PCBuilder.Models;
 namespace PCBuilder.Controllers;
 
 [Route("/api/catalog")]
-public sealed class CatalogController(PcBuilderContext db) : ControllerBase, IActionFilter, IExceptionFilter
+public sealed class CatalogController(PcBuilderContext db, RatingController ratings) : ControllerBase, IActionFilter, IExceptionFilter
 {
 
     private ObjectResult Error(int status, string message) =>
@@ -135,6 +135,7 @@ public sealed class CatalogController(PcBuilderContext db) : ControllerBase, IAc
             return Error(404, "Kompiuterio dalis nerasta");
         }
 
+        var ratingSummary = await ratings.RefreshAsync(id, part.Manufacturer, part.Model);
         return Ok(new
         {
             part.Id,
@@ -148,7 +149,8 @@ public sealed class CatalogController(PcBuilderContext db) : ControllerBase, IAc
             part.Depth,
             part.Stock,
             part.Category,
-            part.Rating,
+            Rating = ratingSummary.Average,
+            RatingSummary = ratingSummary,
             part.Price,
             part.Discount,
             SalePrice = CalculateSalePrice(part.Price, part.Discount),

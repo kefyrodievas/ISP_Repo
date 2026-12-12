@@ -14,6 +14,7 @@ namespace PCBuilder.Controllers;
 [Route("/api/administration")]
 public sealed class AdministrationController(
     PcBuilderContext db,
+    RatingController ratings,
     ILogger<AdministrationController> logger) : ControllerBase, IActionFilter, IExceptionFilter
 {
 
@@ -245,8 +246,7 @@ public sealed class AdministrationController(
         }
 
         review.Status = ReviewStatus.HiddenByAdmin;
-        await RecalculateRating(review);
-        await db.SaveChangesAsync();
+        await ratings.SaveChangesWithRatingAsync(review.ComputerPartId);
 
         // 6: Išsiųsti pranešimą komentaro autoriui
         SimulateNotification(
@@ -268,16 +268,6 @@ public sealed class AdministrationController(
             .Include(r => r.Account)
             .Include(r => r.ComputerPart)
             .FirstOrDefaultAsync(r => r.Id == id);
-
-    private async Task RecalculateRating(Review removed)
-    {
-        var average = await db.Reviews
-            .Where(r => r.ComputerPartId == removed.ComputerPartId && r.Id != removed.Id)
-            .Where(r => r.Status == ReviewStatus.Active || r.Status == ReviewStatus.Edited)
-            .AverageAsync(r => (double?)r.Rating);
-
-        removed.ComputerPart.Rating = (float)(average ?? 0);
-    }
 
     // Notifications are simulated: the message is written to the log instead of being emailed.
     private void SimulateNotification(string email, string message) =>

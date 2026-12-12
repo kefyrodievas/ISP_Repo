@@ -4,7 +4,8 @@ using PCBuilder.Models;
 
 namespace PCBuilder.Controllers;
 
-public sealed class ReviewEditController(PcBuilderContext db) : ReviewWriteControllerBase(db)
+public sealed class ReviewEditController(PcBuilderContext db, RatingController ratings)
+    : ReviewWriteControllerBase(db, ratings)
 {
     [HttpPut("{reviewId:int}")]
     public async Task<IActionResult> Edit(int partId, int reviewId, [FromBody] ReviewInput input)

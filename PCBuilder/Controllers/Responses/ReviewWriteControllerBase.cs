@@ -10,7 +10,7 @@ namespace PCBuilder.Controllers;
 [ApiController]
 [Authorize(Roles = "Pirkėjas")]
 [Route("api/reviews/part/{partId:int}")]
-public abstract class ReviewWriteControllerBase(PcBuilderContext context) : ControllerBase
+public abstract class ReviewWriteControllerBase(PcBuilderContext context, RatingController ratings) : ControllerBase
 {
     protected PcBuilderContext Db => context;
     protected int BuyerId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
@@ -21,11 +21,7 @@ public abstract class ReviewWriteControllerBase(PcBuilderContext context) : Cont
 
     protected async Task<IActionResult> SaveReview(int partId, string message)
     {
-        await using var transaction = await Db.Database.BeginTransactionAsync();
-        await Db.SaveChangesAsync();
-        await RatingController.UpdateInternalRating(Db, partId);
-        await Db.SaveChangesAsync();
-        await transaction.CommitAsync();
+        await ratings.SaveChangesWithRatingAsync(partId);
         return Ok(new { message });
     }
 }

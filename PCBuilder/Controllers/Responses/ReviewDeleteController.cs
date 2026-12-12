@@ -4,7 +4,8 @@ using PCBuilder.Models;
 
 namespace PCBuilder.Controllers;
 
-public sealed class ReviewDeleteController(PcBuilderContext db) : ReviewWriteControllerBase(db)
+public sealed class ReviewDeleteController(PcBuilderContext db, RatingController ratings)
+    : ReviewWriteControllerBase(db, ratings)
 {
     [HttpDelete("{reviewId:int}")]
     public async Task<IActionResult> Delete(int partId, int reviewId)
