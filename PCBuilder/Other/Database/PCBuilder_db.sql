@@ -171,10 +171,7 @@ DROP TABLE IF EXISTS `Jungties_tipas`;
 CREATE TABLE `Jungties_tipas` (
   `Id` int NOT NULL AUTO_INCREMENT,
   `Pavadinimas` varchar(500) COLLATE utf16_lithuanian_ci NOT NULL,
-  `FK_Jungties_tipo_standartas` int DEFAULT NULL,
-  PRIMARY KEY (`Id`),
-  KEY `palaiko4` (`FK_Jungties_tipo_standartas`),
-  CONSTRAINT `palaiko4` FOREIGN KEY (`FK_Jungties_tipo_standartas`) REFERENCES `Jungties_tipo_standartas` (`Id`)
+  PRIMARY KEY (`Id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf16 COLLATE=utf16_lithuanian_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -196,12 +193,12 @@ DROP TABLE IF EXISTS `Jungties_tipo_standartas`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `Jungties_tipo_standartas` (
   `Id` int NOT NULL AUTO_INCREMENT,
-  `FK_Fizine_jungtis` int NOT NULL,
+  `FK_Jungties_tipas` int NOT NULL,
   `FK_Standartas` int NOT NULL,
   PRIMARY KEY (`Id`),
-  KEY `palaiko` (`FK_Fizine_jungtis`),
+  KEY `palaiko` (`FK_Jungties_tipas`),
   KEY `palaiko2` (`FK_Standartas`),
-  CONSTRAINT `palaiko` FOREIGN KEY (`FK_Fizine_jungtis`) REFERENCES `Fizine_jungtis` (`Id`),
+  CONSTRAINT `palaiko` FOREIGN KEY (`FK_Jungties_tipas`) REFERENCES `Jungties_tipas` (`Id`),
   CONSTRAINT `palaiko2` FOREIGN KEY (`FK_Standartas`) REFERENCES `Standartas` (`Id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf16 COLLATE=utf16_lithuanian_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -405,10 +402,7 @@ DROP TABLE IF EXISTS `Standartas`;
 CREATE TABLE `Standartas` (
   `Id` int NOT NULL AUTO_INCREMENT,
   `Pavadinimas` varchar(200) COLLATE utf16_lithuanian_ci NOT NULL,
-  `FK_Jungties_tipo_standartas` int DEFAULT NULL,
-  PRIMARY KEY (`Id`),
-  KEY `palaiko3` (`FK_Jungties_tipo_standartas`),
-  CONSTRAINT `palaiko3` FOREIGN KEY (`FK_Jungties_tipo_standartas`) REFERENCES `Jungties_tipo_standartas` (`Id`)
+  PRIMARY KEY (`Id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf16 COLLATE=utf16_lithuanian_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
