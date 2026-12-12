@@ -1,0 +1,68 @@
+.review-rating {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0 0 12px;
+}
+.review-rating legend {
+  padding: 0;
+  color: #465267;
+  font-size: 14px;
+  font-weight: 600;
+}
+.review-rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+.review-rating-stars {
+  display: flex;
+  max-width: 100%;
+}
+.review-rating-stars label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(44px, 12vw);
+  height: 44px;
+}
+.review-rating-stars input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.review-rating-stars input:disabled {
+  cursor: wait;
+}
+.review-rating-stars svg {
+  width: 78%;
+  pointer-events: none;
+  fill: #fff;
+  stroke: #778498;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  border-radius: 5px;
+}
+.review-rating-stars .is-filled svg {
+  fill: #ffbf26;
+  stroke: #ac6800;
+}
+.review-rating-stars input:focus-visible + svg {
+  outline: 2px solid #215bc4;
+  outline-offset: 3px;
+}
+.review-rating-row span, .review-rating-optional {
+  color: #59667b;
+  font-size: 14px;
+  font-weight: 400;
+}
+.review-rating-row .is-selected {
+  color: #202938;
+  font-weight: 600;
+}
