@@ -72,6 +72,7 @@ function createOrder(items) {
   })
 }
 
+// Pirkėjas -> Krepšelio langas
 function CartPage() {
   const { user, isLoading: isAuthLoading } = useAuth()
   const [cart, setCart] = useState(getCart)
@@ -96,6 +97,7 @@ function CartPage() {
     setQuoteError('')
 
     const getQuote = cart.type === 'configuration' ? getCartConfiguration : getCartPart
+    // Krepšelio langas -> Krepšelio valdyklis (GET prekės informacija)
     getQuote(cart.id, cart.quantity, controller.signal)
       .then(setQuote)
       .catch((requestError) => {
@@ -126,6 +128,7 @@ function CartPage() {
     setError('')
     setIsCreatingOrder(true)
     try {
+      // Krepšelio langas -> Užsakymų valdyklis (POST kurti užsakymą)
       const order = await createOrder([{
         type: cart.type,
         id: cart.id,

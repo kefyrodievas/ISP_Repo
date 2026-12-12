@@ -79,6 +79,7 @@ function Header() {
         <Link to="/">Pagrindinis</Link>
         <Link to="/catalog">Komponentai</Link>
         <Link to="/configurations">Komplektacijos</Link>
+        {/* Pagrindinis langas -> Užsakymų valdyklis (perėjimas į užsakymų sąrašą) */}
         {user?.role === 'Pirkėjas' && <Link to="/orders">Mano užsakymai</Link>}
         {user?.role === 'Administratorius' && (
           <Link to="/admin/accounts">Administravimas</Link>

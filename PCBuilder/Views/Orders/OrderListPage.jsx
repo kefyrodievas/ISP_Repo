@@ -85,6 +85,7 @@ function getStatusStyle(status) {
   return { backgroundColor: '#f1f4f9', color: '#687386' }
 }
 
+// Pirkėjas -> Užsakymų sąrašo langas
 function OrderListPage() {
   const [orders, setOrders] = useState([])
   const [filters, setFilters] = useState(emptyFilters)
@@ -97,6 +98,7 @@ function OrderListPage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    // Užsakymų sąrašo langas -> Užsakymų valdyklis (GET užsakymai)
     getOrders(controller.signal)
       .then(setOrders)
       .catch((requestError) => {

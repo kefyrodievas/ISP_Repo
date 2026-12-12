@@ -5,12 +5,15 @@ using MockShippingService.Models;
 
 if (args.Contains("--server", StringComparer.OrdinalIgnoreCase))
 {
-    await RunServer(args);
+    await RunServer(args, CancellationToken.None);
     return;
 }
 
 const string apiUrl = "http://localhost:5197/api/orders/shipping/status";
 const string apiKey = "mock-shipping-secret";
+
+using var shutdown = new CancellationTokenSource();
+Task serverTask = RunServer(args, shutdown.Token);
 
 using var httpClient = new HttpClient();
 
@@ -24,6 +27,11 @@ while (true)
     Console.Write("Pasirinkimas: ");
 
     string? choice = Console.ReadLine();
+
+    if (choice is null)
+    {
+        break;
+    }
 
     if (choice == "0")
     {
@@ -65,6 +73,7 @@ while (true)
         Console.WriteLine();
         Console.WriteLine("Siunčiamas pranešimas...");
 
+        // Siuntų tarnybos sistema -> Siuntų tarnybos sąsaja (POST /api/orders/shipping/status)
         using HttpResponseMessage response =
             await SendNotificationAsync(httpClient, apiUrl, apiKey, notification);
 
@@ -88,7 +97,16 @@ while (true)
     }
 }
 
-static async Task RunServer(string[] args)
+shutdown.Cancel();
+try
+{
+    await serverTask;
+}
+catch (OperationCanceledException)
+{
+}
+
+static async Task RunServer(string[] args, CancellationToken cancellationToken)
 {
     var serverArgs = args
         .Where(argument => !string.Equals(argument, "--server", StringComparison.OrdinalIgnoreCase))
@@ -101,6 +119,7 @@ static async Task RunServer(string[] args)
 
     var shipmentStates = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    // Siuntų tarnybos sąsaja -> Siuntų tarnybos sistema
     app.MapPost("/api/shipments", (CreateShipmentRequest request) =>
     {
         string shipmentCode = $"SHIP-{request.OrderId.PadLeft(6, '0')}";
@@ -115,6 +134,7 @@ static async Task RunServer(string[] args)
     .WithSummary("Create a shipment for an order")
     .Produces<CreateShipmentResponse>();
 
+    // Siuntų tarnybos sąsaja -> Siuntų tarnybos sistema (POST /api/shipments/cancel)
     app.MapPost("/api/shipments/cancel", (CancelShipmentRequest request) =>
     {
         var shipmentCode = request.ShipmentCode?.Trim();
@@ -132,7 +152,6 @@ static async Task RunServer(string[] args)
         {
             if (!shipmentStates.TryGetValue(shipmentCode, out var currentState))
             {
-                // Accept legacy mock shipments created before this server process started.
                 if (shipmentStates.TryAdd(shipmentCode, "Active"))
                 {
                     continue;
@@ -161,7 +180,7 @@ static async Task RunServer(string[] args)
     .Produces<CancelShipmentResponse>(StatusCodes.Status404NotFound)
     .Produces<CancelShipmentResponse>(StatusCodes.Status409Conflict);
 
-    await app.RunAsync();
+    await app.RunAsync(cancellationToken);
 }
 
 static async Task<HttpResponseMessage> SendNotificationAsync(

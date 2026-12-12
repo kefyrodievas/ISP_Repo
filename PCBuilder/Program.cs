@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.AspNetCore.Mvc;
 using PCBuilder.Authentication;
+using PCBuilder.Controllers;
 using PCBuilder.Data;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -13,6 +14,8 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddScoped<ShipmentsController>();
+builder.Services.AddScoped<OrdersController>();
 builder.Services.Configure<RazorViewEngineOptions>(options =>
 {
     options.ViewLocationFormats.Add("/Other/RazorViews/{1}/{0}.cshtml");

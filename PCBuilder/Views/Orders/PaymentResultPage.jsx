@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { getOrder } from '../../Services/Api/Orders/ordersApi'
 
+// Pirkėjas -> Apmokėjimo rezultato langas
 function PaymentResultPage() {
   const { id } = useParams()
   const { state } = useLocation()
@@ -10,6 +11,7 @@ function PaymentResultPage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    // Apmokėjimo rezultato langas -> Užsakymų valdyklis (GET užsakymas)
     getOrder(id, controller.signal)
       .then((order) => setResult({ id, order, error: '' }))
       .catch((requestError) => {

@@ -6,7 +6,7 @@ function RequireAuth({ children, role }) {
   const location = useLocation()
 
   if (isLoading) {
-    return <p role="status">Tikrinama paskyra...</p>
+    return <p role="status" />
   }
 
   if (error && !user) {

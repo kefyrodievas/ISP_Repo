@@ -14,6 +14,42 @@
         "cwd": "${workspaceFolder}"
       },
       "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build MockPaymentService",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/MockPaymentService/MockPaymentService.csproj"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build MockShippingService",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/MockShippingService/MockShippingService.csproj"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build All Services",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Build PCBuilder",
+        "Build MockPaymentService",
+        "Build MockShippingService"
+      ],
+      "problemMatcher": []
     }
   ]
 }

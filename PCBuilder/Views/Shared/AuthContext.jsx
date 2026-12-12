@@ -78,7 +78,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={value}>
       {isLoading
-        ? <p role="status">Tikrinama paskyra...</p>
+        ? <p role="status" />
         : children}
     </AuthContext.Provider>
   )

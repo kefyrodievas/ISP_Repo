@@ -35,12 +35,14 @@ function formatDiscountPercent(value) {
   return new Intl.NumberFormat('lt-LT', { maximumFractionDigits: 2 }).format(value)
 }
 
+// Pirkėjas -> Užsakymo peržiūros langas
 function OrderDetailsPage() {
   const { id } = useParams()
   const [result, setResult] = useState({ id: null, order: null, error: '' })
 
   useEffect(() => {
     const controller = new AbortController()
+    // Užsakymo peržiūros langas -> Užsakymų valdyklis (GET užsakymas)
     getOrder(id, controller.signal)
       .then((order) => setResult({ id, order, error: '' }))
       .catch((requestError) => {

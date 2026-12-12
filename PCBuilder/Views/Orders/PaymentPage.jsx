@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { formatEuro } from '../../Services/Utilities/Shared/format'
 import { getOrder, processPayment } from '../../Services/Api/Orders/ordersApi'
 
+// Pirkėjas -> Apmokėjimo formos langas
 function PaymentPage() {
   const navigate = useNavigate()
   const { id } = useParams()
@@ -13,6 +14,7 @@ function PaymentPage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    // Apmokėjimo formos langas -> Užsakymų valdyklis (GET užsakymas formai)
     getOrder(id, controller.signal)
       .then((order) => setOrderResult({ id, order, error: '' }))
       .catch((requestError) => {
@@ -52,6 +54,7 @@ function PaymentPage() {
     }
 
     try {
+      // Apmokėjimo formos langas -> Apmokėjimų valdyklis (POST apmokėjimas)
       const result = await processPayment(id, paymentDetails)
 
       if (!result || result.paymentApproved !== true || result.success !== true) {

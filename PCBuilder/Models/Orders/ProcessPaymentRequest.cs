@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PCBuilder.Models;
 
-/// <summary>Payment method and delivery details submitted for an order.</summary>
 public sealed record ProcessPaymentRequest
 {
     [Required(ErrorMessage = "Laukas privalomas."), StringLength(150, ErrorMessage = "Neteisingas reikšmės ilgis.")]
@@ -27,7 +26,6 @@ public sealed record ProcessPaymentRequest
     public required string Bank { get; init; }
 }
 
-/// <summary>Result of the payment and shipment ordering process.</summary>
 public sealed record ProcessPaymentResponse(
     bool Success,
     string Message,
@@ -35,7 +33,6 @@ public sealed record ProcessPaymentResponse(
     bool PaymentApproved,
     bool ShipmentCreated);
 
-/// <summary>Payment message sent to the mock payment service.</summary>
 internal sealed record MockPaymentRequest(
     string OrderId,
     decimal Amount,
@@ -44,17 +41,14 @@ internal sealed record MockPaymentRequest(
     string LastName,
     string Email);
 
-/// <summary>Payment decision returned by the mock payment service.</summary>
 internal sealed record MockPaymentResponse(
     bool Success,
     string Message);
 
-/// <summary>Shipment request sent to the mock shipping service.</summary>
 internal sealed record CreateShipmentRequest(
     string OrderId,
     DeliveryAddress Address);
 
-/// <summary>Address sent to the mock shipping service.</summary>
 internal sealed record DeliveryAddress(
     string Country,
     string City,
@@ -63,7 +57,6 @@ internal sealed record DeliveryAddress(
     string? ApartmentNumber,
     string PostalCode);
 
-/// <summary>Shipment result returned by the mock shipping service.</summary>
 internal sealed record CreateShipmentResponse(
     bool Success,
     string? ShipmentCode,

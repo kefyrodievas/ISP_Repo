@@ -4,18 +4,100 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using PCBuilder.Data;
+using Microsoft.Extensions.DependencyInjection;
 using PCBuilder.Models;
 
 namespace PCBuilder.Controllers;
 
 [ApiController]
 [Route("api/orders")]
-public sealed class ShipmentsController(PcBuilderContext db) : ControllerBase
+public sealed class ShipmentsController(
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
+    IServiceProvider serviceProvider,
+    ILogger<ShipmentsController> logger) : ControllerBase
 {
     private const string ApiKey = "mock-shipping-secret";
 
+    internal async Task<CreateShipmentResponse?> OrderShipmentAsync(
+        int orderId,
+        DeliveryAddress address,
+        CancellationToken cancellationToken)
+    {
+        var shippingBaseUrl =
+            configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
+            "http://localhost:5001";
+        try
+        {
+            // Siuntų valdyklis -> Siuntų tarnybos sąsaja (POST /api/shipments)
+            using var shipmentResponse = await httpClientFactory.CreateClient().PostAsJsonAsync(
+                $"{shippingBaseUrl}/api/shipments",
+                new CreateShipmentRequest(
+                    orderId.ToString(CultureInfo.InvariantCulture),
+                    address),
+                cancellationToken);
+            var shipment = await shipmentResponse.Content
+                .ReadFromJsonAsync<CreateShipmentResponse>(cancellationToken);
+            if (!shipmentResponse.IsSuccessStatusCode ||
+                shipment is not { Success: true, ShipmentCode: not null })
+            {
+                logger.LogWarning(
+                    "Payment succeeded but shipment ordering failed for order {OrderId}: {Message}",
+                    orderId,
+                    shipment?.Message);
+                return shipment;
+            }
+
+            return shipment;
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or JsonException)
+        {
+            logger.LogError(
+                exception,
+                "Payment succeeded but shipment ordering failed for order {OrderId}.",
+                orderId);
+            return null;
+        }
+    }
+
+    internal async Task<CancelShipmentResponse?> CancelShipmentAsync(
+        int orderId,
+        string shipmentCode,
+        CancellationToken cancellationToken)
+    {
+        var shippingBaseUrl =
+            configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
+            "http://localhost:5001";
+        try
+        {
+            // Siuntų valdyklis -> Siuntų tarnybos sąsaja (POST /api/shipments/cancel)
+            using var shippingResponse = await httpClientFactory.CreateClient().PostAsJsonAsync(
+                $"{shippingBaseUrl}/api/shipments/cancel",
+                new CancelShipmentRequest(shipmentCode),
+                cancellationToken);
+            var shipmentCancellation = await shippingResponse.Content
+                .ReadFromJsonAsync<CancelShipmentResponse>(cancellationToken);
+            if (!shippingResponse.IsSuccessStatusCode || shipmentCancellation?.Success != true)
+            {
+                return shipmentCancellation;
+            }
+
+            return shipmentCancellation;
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or JsonException)
+        {
+            logger.LogError(
+                exception,
+                "Could not cancel shipment {ShipmentCode} for order {OrderId}.",
+                shipmentCode,
+                orderId);
+            return null;
+        }
+    }
+
+    // Siuntų tarnybos sąsaja -> Siuntų valdyklis (POST /api/orders/shipping/status)
     [HttpPost("shipping/status")]
     [AllowAnonymous]
     [EndpointSummary("Apply a shipment status notification")]
@@ -57,13 +139,16 @@ public sealed class ShipmentsController(PcBuilderContext db) : ControllerBase
             });
         }
 
-        var result = await UpdateShippingStatusAsync(
-            notification.ShipmentCode,
-            notification.Status,
-            notification.Timestamp == default
-                ? DateTime.UtcNow
-                : notification.Timestamp.UtcDateTime,
-            cancellationToken);
+        // Siuntų valdyklis -> Užsakymų valdyklis (atnaujinti užsakymo būseną)
+        var result = await serviceProvider
+            .GetRequiredService<OrdersController>()
+            .UpdateOrderStatusAsync(
+                notification.ShipmentCode,
+                notification.Status,
+                notification.Timestamp == default
+                    ? DateTime.UtcNow
+                    : notification.Timestamp.UtcDateTime,
+                cancellationToken);
         return result switch
         {
             OrderMutationResult.Success => Ok(new
@@ -83,34 +168,5 @@ public sealed class ShipmentsController(PcBuilderContext db) : ControllerBase
                 Detail = "Šio užsakymo būsena nebegali būti keičiama."
             })
         };
-    }
-
-    private async Task<OrderMutationResult> UpdateShippingStatusAsync(
-        string shipmentCode,
-        string status,
-        DateTime timestamp,
-        CancellationToken cancellationToken)
-    {
-        var delivered = status == "Delivered";
-        var deliveryDate = timestamp.ToUniversalTime();
-        var updated = await db.Orders
-            .Where(x => x.ShipmentCode == shipmentCode && x.Status == "Sumokėtas")
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.Status, delivered ? "Pristatytas" : "Atšauktas")
-                    .SetProperty(
-                        x => x.DeliveredAt,
-                        x => delivered ? deliveryDate : x.DeliveredAt),
-                cancellationToken);
-        if (updated == 1)
-        {
-            return OrderMutationResult.Success;
-        }
-
-        return await db.Orders.AnyAsync(
-            x => x.ShipmentCode == shipmentCode,
-            cancellationToken)
-            ? OrderMutationResult.InvalidState
-            : OrderMutationResult.NotFound;
     }
 }
