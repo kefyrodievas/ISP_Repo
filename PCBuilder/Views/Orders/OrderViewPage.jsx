@@ -35,12 +35,14 @@ function formatDiscountPercent(value) {
   return new Intl.NumberFormat('lt-LT', { maximumFractionDigits: 2 }).format(value)
 }
 
+// Pirkėjas -> Užsakymo peržiūros langas
 function OrderDetailsPage() {
   const { id } = useParams()
   const [result, setResult] = useState({ id: null, order: null, error: '' })
 
   useEffect(() => {
     const controller = new AbortController()
+    // Užsakymo peržiūros langas -> Užsakymų valdyklis (GET užsakymas)
     getOrder(id, controller.signal)
       .then((order) => setResult({ id, order, error: '' }))
       .catch((requestError) => {
@@ -62,7 +64,6 @@ function OrderDetailsPage() {
         <div className="order-back-row"><OrderBackLink /></div>
         <div className="page-heading"><h1>Užsakymo peržiūra</h1></div>
         <p role="status">Kraunamas užsakymas...</p>
-        <div className="order-back-row"><OrderBackLink /></div>
       </section>
     )
   }
@@ -81,7 +82,6 @@ function OrderDetailsPage() {
           <p>{error || 'Pasirinktas užsakymas neegzistuoja arba nebėra pasiekiamas.'}</p>
 
         </div>
-        <div className="order-back-row"><OrderBackLink /></div>
       </section>
     )
   }
@@ -255,7 +255,6 @@ function OrderDetailsPage() {
           </div>
         </div>
       </div>
-      <div className="order-back-row"><OrderBackLink /></div>
     </section>
   )
 }

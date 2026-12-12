@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Security.Claims;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,10 +13,8 @@ namespace PCBuilder.Controllers;
 [Route("api/orders")]
 [Authorize(Roles = "Pirkėjas")]
 public sealed class OrdersController(
-    IHttpClientFactory httpClientFactory,
-    IConfiguration configuration,
     PcBuilderContext db,
-    ILogger<OrdersController> logger) : ControllerBase
+    ShipmentsController shipmentsController) : ControllerBase
 {
     [HttpGet]
     [EndpointSummary("List orders belonging to the signed-in buyer")]
@@ -31,6 +27,7 @@ public sealed class OrdersController(
             return Unauthorized();
         }
 
+        // Užsakymų valdyklis -> Užsakymas (skaityti užsakymų sąrašą)
         var orders = await db.Orders
             .AsNoTracking()
             .Where(order => order.BuyerId == buyerId && order.Status != "Krepšelis")
@@ -50,6 +47,7 @@ public sealed class OrdersController(
             })
             .ToListAsync(cancellationToken);
 
+        // Užsakymų valdyklis -> Užsakymų sąrašo langas (siųsti užsakymų sąrašą)
         return Ok(orders.Select(order => new OrderSummaryResponse(
             order.Id,
             ToDateTimeOffset(order.CreatedAt),
@@ -76,6 +74,7 @@ public sealed class OrdersController(
         }
 
         var order = await GetOrderAsync(buyerId, orderId, cancellationToken);
+        // Užsakymų valdyklis -> Užsakymo peržiūros langas (siųsti užsakymo duomenis)
         return order is null ? NotFound() : Ok(order);
     }
 
@@ -185,39 +184,25 @@ public sealed class OrdersController(
 
         if (!string.IsNullOrWhiteSpace(order.ShipmentCode))
         {
-            var shippingBaseUrl =
-                configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
-                "http://localhost:5210";
-            try
+            // Užsakymų valdyklis -> Siuntų valdyklis (CancelShipmentAsync)
+            var shipmentCancellation = await shipmentsController.CancelShipmentAsync(
+                orderId, order.ShipmentCode, cancellationToken);
+            if (shipmentCancellation is null)
             {
-                using var shippingResponse = await httpClientFactory.CreateClient().PostAsJsonAsync(
-                    $"{shippingBaseUrl}/api/shipments/cancel",
-                    new CancelShipmentRequest(order.ShipmentCode),
-                    cancellationToken);
-                var shipmentCancellation = await shippingResponse.Content
-                    .ReadFromJsonAsync<CancelShipmentResponse>(cancellationToken);
-                if (!shippingResponse.IsSuccessStatusCode || shipmentCancellation?.Success != true)
-                {
-                    return Conflict(new ProblemDetails
-                    {
-                        Title = "Siuntos atšaukti nepavyko",
-                        Detail = shipmentCancellation?.Message ??
-                            "Nepavyko atšaukti siuntos. Bandykite dar kartą vėliau."
-                    });
-                }
-            }
-            catch (Exception exception) when (
-                exception is HttpRequestException or JsonException)
-            {
-                logger.LogError(
-                    exception,
-                    "Could not cancel shipment {ShipmentCode} for order {OrderId}.",
-                    order.ShipmentCode,
-                    orderId);
                 return StatusCode(StatusCodes.Status502BadGateway, new ProblemDetails
                 {
                     Title = "Siuntos atšaukti nepavyko",
                     Detail = "Užsakymas kol kas nebuvo atšauktas. Bandykite dar kartą vėliau."
+                });
+            }
+
+            if (shipmentCancellation.Success != true)
+            {
+                return Conflict(new ProblemDetails
+                {
+                    Title = "Siuntos atšaukti nepavyko",
+                    Detail = shipmentCancellation.Message ??
+                        "Nepavyko atšaukti siuntos. Bandykite dar kartą vėliau."
                 });
             }
         }
@@ -240,8 +225,10 @@ public sealed class OrdersController(
         int orderId,
         CancellationToken cancellationToken)
     {
+        // Užsakymų valdyklis -> Užsakymas (skaityti užsakymo būseną ir sumas langams)
         var order = await db.Orders
             .AsNoTracking()
+            // Užsakymų valdyklis -> Adresas (skaityti pristatymo adresą)
             .Include(x => x.Address)
             .SingleOrDefaultAsync(
                 x => x.Id == orderId && x.BuyerId == buyerId && x.Status != "Krepšelis",
@@ -285,6 +272,7 @@ public sealed class OrdersController(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, cancellationToken);
+        // Užsakymų valdyklis -> Paskyra (tikrinti pirkėją)
         var buyerExists = await db.Accounts.AnyAsync(
             x => x.Id == buyerId && x.Role == "Pirkėjas" && !x.IsBlocked,
             cancellationToken);
@@ -304,6 +292,7 @@ public sealed class OrdersController(
             decimal discountPercent;
             if (item.Type == "part")
             {
+                // Užsakymų valdyklis -> Kompiuterio dalis (tikrinti prekę kuriant užsakymą)
                 var part = await db.ComputerParts
                     .SingleOrDefaultAsync(x => x.Id == item.Id, cancellationToken);
                 if (part is null)
@@ -362,6 +351,7 @@ public sealed class OrdersController(
         {
             if (preparedItem.Request.Type == "part")
             {
+                // Užsakymų valdyklis -> Užsakyta dalis (įrašyti užsakytas dalis)
                 db.OrderParts.Add(new OrderPart
                 {
                     Quantity = preparedItem.Request.Quantity,
@@ -371,6 +361,7 @@ public sealed class OrdersController(
             }
             else
             {
+                // Užsakymų valdyklis -> Užsakyta komplektacija (įrašyti užsakytas komplektacijas)
                 db.OrderConfigurations.Add(new OrderConfiguration
                 {
                     Quantity = preparedItem.Request.Quantity,
@@ -411,14 +402,46 @@ public sealed class OrdersController(
             : OrderMutationResult.NotFound;
     }
 
+    internal async Task<OrderMutationResult> UpdateOrderStatusAsync(
+        string shipmentCode,
+        string status,
+        DateTime timestamp,
+        CancellationToken cancellationToken)
+    {
+        var delivered = status == "Delivered";
+        var deliveryDate = timestamp.ToUniversalTime();
+        // Užsakymų valdyklis -> Užsakymas (atnaujinti užsakymo būseną)
+        var updated = await db.Orders
+            .Where(x => x.ShipmentCode == shipmentCode && x.Status == "Sumokėtas")
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Status, delivered ? "Pristatytas" : "Atšauktas")
+                    .SetProperty(
+                        x => x.DeliveredAt,
+                        x => delivered ? deliveryDate : x.DeliveredAt),
+                cancellationToken);
+        if (updated == 1)
+        {
+            return OrderMutationResult.Success;
+        }
+
+        return await db.Orders.AnyAsync(
+            x => x.ShipmentCode == shipmentCode,
+            cancellationToken)
+            ? OrderMutationResult.InvalidState
+            : OrderMutationResult.NotFound;
+    }
+
     private async Task<IReadOnlyList<OrderLineResponse>> ReadOrderPartLinesAsync(
         int orderId,
         DateTime creationDate,
         CancellationToken cancellationToken)
     {
+        // Užsakymų valdyklis -> Užsakyta dalis (skaityti užsakytas dalis)
         var lines = await db.OrderParts
             .AsNoTracking()
             .Where(x => x.OrderId == orderId)
+            // Užsakymų valdyklis -> Kompiuterio dalis (skaityti dalies duomenis)
             .Include(x => x.Part)
             .ToListAsync(cancellationToken);
         var responses = new List<OrderLineResponse>(lines.Count);
@@ -447,9 +470,11 @@ public sealed class OrdersController(
         DateTime creationDate,
         CancellationToken cancellationToken)
     {
+        // Užsakymų valdyklis -> Užsakyta komplektacija (skaityti užsakytas komplektacijas)
         var lines = await db.OrderConfigurations
             .AsNoTracking()
             .Where(x => x.OrderId == orderId)
+            // Užsakymų valdyklis -> Komplektacija (skaityti komplektacijos duomenis)
             .Include(x => x.Configuration)
             .ToListAsync(cancellationToken);
         var responses = new List<OrderLineResponse>(lines.Count);
@@ -509,6 +534,7 @@ public sealed class OrdersController(
         DateTime effectiveDate,
         CancellationToken cancellationToken)
     {
+        // Užsakymų valdyklis -> Komplektacija (skaityti komplektacijos kainą)
         var storedConfiguration = await db.Configurations
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == configurationId, cancellationToken);
@@ -546,6 +572,7 @@ public sealed class OrdersController(
         DateTime effectiveDate,
         CancellationToken cancellationToken)
     {
+        // Užsakymų valdyklis -> Kaina (skaityti kainą pagal datą)
         var historicalPrice = await db.Prices
             .AsNoTracking()
             .Where(x => x.ComputerPartId == partId && x.SetAt <= effectiveDate)
@@ -583,6 +610,7 @@ public sealed class OrdersController(
         var dates = new[] { effectiveDate, DateTime.UtcNow };
         foreach (var date in dates)
         {
+            // Užsakymų valdyklis -> Akcija (skaityti akciją pagal datą)
             var promotion = await db.Promotions
                 .AsNoTracking()
                 .Where(x => x.ComputerPartId == partId &&

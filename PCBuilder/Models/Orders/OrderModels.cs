@@ -1,6 +1,5 @@
 namespace PCBuilder.Models;
 
-/// <summary>Data for creating an order from the items in the cart.</summary>
 public sealed record CreateOrderRequest
 {
     [System.ComponentModel.DataAnnotations.MinLength(1, ErrorMessage = "Pasirinkite bent vieną prekę.")]
@@ -20,7 +19,6 @@ public sealed record CreateOrderItemRequest
     public required int Quantity { get; init; }
 }
 
-/// <summary>Summary information for an order in the buyer's order list.</summary>
 public sealed record OrderSummaryResponse(
     int Id,
     DateTimeOffset CreationDate,
@@ -32,7 +30,6 @@ public sealed record OrderSummaryResponse(
     string? Bank,
     string? ShipmentCode);
 
-/// <summary>Full order details, including its address and ordered items.</summary>
 public sealed record OrderResponse(
     int Id,
     DateTimeOffset CreationDate,
@@ -47,7 +44,6 @@ public sealed record OrderResponse(
     IReadOnlyList<OrderLineResponse> Parts,
     IReadOnlyList<OrderLineResponse> Configurations);
 
-/// <summary>A delivery address attached to an order.</summary>
 public sealed record OrderAddressResponse(
     string Country,
     string City,
@@ -56,7 +52,6 @@ public sealed record OrderAddressResponse(
     string? ApartmentNumber,
     string PostalCode);
 
-/// <summary>A part or configuration and its quantity in an order.</summary>
 public sealed record OrderLineResponse(
     int Id,
     string Name,
@@ -66,7 +61,6 @@ public sealed record OrderLineResponse(
     decimal ProductSum,
     decimal Discount);
 
-/// <summary>Database-backed part or configuration information shown in the cart.</summary>
 public sealed record CartItemResponse(
     int Id,
     string Type,
@@ -78,10 +72,8 @@ public sealed record CartItemResponse(
     decimal Discount,
     int? StockQuantity);
 
-/// <summary>The result of creating an order from the current cart.</summary>
 public sealed record CreateOrderResult(OrderResponse? Order, CreateOrderFailure? Failure);
 
-/// <summary>Reason an order could not be created.</summary>
 public enum CreateOrderFailure
 {
     PartNotFound,
@@ -90,7 +82,6 @@ public enum CreateOrderFailure
     ConfigurationNotFound
 }
 
-/// <summary>The result of changing an order's state.</summary>
 public enum OrderMutationResult
 {
     Success,
@@ -98,7 +89,6 @@ public enum OrderMutationResult
     InvalidState
 }
 
-/// <summary>Order and buyer details needed to start payment.</summary>
 public sealed record PaymentOrderContext(
     string Status,
     decimal ProductSum,
@@ -107,16 +97,13 @@ public sealed record PaymentOrderContext(
     string LastName,
     string Email);
 
-/// <summary>Order state and shipment identifier needed before cancellation.</summary>
 public sealed record OrderCancellationContext(
     string Status,
     string? ShipmentCode,
     DateTimeOffset? DeliveryDate);
 
-/// <summary>Request sent to the shipping service to cancel an existing shipment.</summary>
 public sealed record CancelShipmentRequest(string ShipmentCode);
 
-/// <summary>Shipping service response for a shipment cancellation.</summary>
 public sealed record CancelShipmentResponse(bool Success, string Message);
 
 internal sealed record PreparedOrderItem(

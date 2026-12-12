@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../Shared/authContext'
-import FormField from './FormField'
+import FormField from '../Shared/FormField'
 
 function LoginPage() {
   const { login } = useAuth()

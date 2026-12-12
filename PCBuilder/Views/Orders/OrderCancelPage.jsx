@@ -4,6 +4,7 @@ import { formatEuro } from '../../Services/Utilities/Shared/format'
 import { cancelOrder, getOrder } from '../../Services/Api/Orders/ordersApi'
 import { formatOrderDate } from '../../Services/Utilities/Orders/orderFormat'
 
+// Pirkėjas -> Atšaukimo patvirtinimo langas
 function OrderCancelPage() {
   const { id } = useParams()
   const [orderResult, setOrderResult] = useState({ id: null, order: null, error: '' })
@@ -35,6 +36,7 @@ function OrderCancelPage() {
     setError('')
     setIsCancelling(true)
     try {
+      // Atšaukimo patvirtinimo langas -> Užsakymų valdyklis (POST atšaukti užsakymą)
       await cancelOrder(id)
       navigate(`/orders/${id}`)
     } catch (requestError) {
