@@ -1,23 +1,16 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatEuro, formatNumber, formatStars } from '../../Services/Utilities/Shared/format'
-import { saveCart } from '../../Services/Data/Orders/cartModel'
+import { formatEuro, formatNumber } from '../../Services/Utilities/Shared/format'
+import RatingStars from '../Shared/RatingStars'
 
 function CatalogProductCard({ product, view }) {
-  const [added, setAdded] = useState(false)
   const link = `/catalog/${product.id}`
   const inStock = product.stock > 0
-
-  function HandleAddToCart() {
-    saveCart(product.id, 1)
-    setAdded(true)
-  }
 
   return (
     <article className={view === 'list' ? 'catalog-card is-list' : 'catalog-card'}>
       <Link to={link} className="catalog-card-image" tabIndex={-1} aria-hidden="true">
         {product.image && <img src={product.image} alt="" loading="lazy" />}
-        {product.salePrice !== null && (
+        {product.price > 0 && product.salePrice !== null && (
           <span className="discount-badge">-{formatNumber(product.discount)}%</span>
         )}
       </Link>
@@ -29,12 +22,12 @@ function CatalogProductCard({ product, view }) {
         </h3>
         <span className="catalog-card-manufacturer">{product.manufacturer}</span>
 
-        <span className="rating-stars" title={`Reitingas ${formatNumber(product.rating)} iš 5`}>
-          {formatStars(product.rating)}
-          <span>
-            {product.reviewCount > 0 ? `(${product.reviewCount})` : '(nėra atsiliepimų)'}
-          </span>
-        </span>
+        <div className="catalog-rating">
+          <RatingStars average={product.rating || 0} compact />
+          {product.rating > 0
+            ? <span>{product.rating.toLocaleString('lt-LT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} iš 5</span>
+            : <span>Neįvertinta</span>}
+        </div>
 
         {view === 'list' && (
           <>
@@ -56,7 +49,7 @@ function CatalogProductCard({ product, view }) {
 
       <div className="catalog-card-buy">
         <div className="catalog-card-price">
-          {product.price === null ? (
+          {!(product.price > 0) ? (
             <span className="catalog-price-unavailable">Kaina nenurodyta</span>
           ) : product.salePrice !== null ? (
             <>
@@ -67,15 +60,6 @@ function CatalogProductCard({ product, view }) {
             <span className="catalog-price">{formatEuro(product.price)}</span>
           )}
         </div>
-
-        <button
-          type="button"
-          className="primary-button catalog-cart-button"
-          disabled={!inStock || product.price === null}
-          onClick={HandleAddToCart}
-        >
-          {added ? 'Pridėta ✓' : 'Į krepšelį'}
-        </button>
       </div>
     </article>
   )

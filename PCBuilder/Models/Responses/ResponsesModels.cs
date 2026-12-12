@@ -23,5 +23,17 @@ public static class ReviewStatus
 {
     public const string Active = "Aktyvus";
     public const string Edited = "Redaguotas";
+    public const string DeletedByUser = "Trintas_vartotojo";
     public const string HiddenByAdmin = "Trintas_administratoriaus";
+}
+
+public sealed record ReviewInput(int Rating, string? Text)
+{
+    public string NormalizedText => Text?.Trim() ?? string.Empty;
+
+    public string? ValidationError()
+    {
+        if (Rating is < 1 or > 5) return "Pasirinkite įvertinimą nuo 1 iki 5.";
+        return NormalizedText.Length > 2000 ? "Tekstas negali viršyti 2000 simbolių." : null;
+    }
 }

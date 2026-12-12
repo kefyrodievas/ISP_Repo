@@ -1,5 +1,4 @@
-import { useRef } from 'react';
-import Popup from 'reactjs-popup';
+import ConfigurationCart from '../Orders/ConfigurationCart'
 
 const builds = [
     {
@@ -32,26 +31,26 @@ const builds = [
 ]
 
 function ConfigurationListPage() {
-    
-    function HandleDelete(id) {
+
+    function HandleDelete() {
         if (confirm("Ar tikrai norite ištrinti komplektaciją?")) {
             alert('Šis veiksmas šiuo metu nepasiekiamas.')
         }
     }
-    
+
     return (
         <section className="orders-page">
             <div className="page-heading">
                 <h1>Komplektacijos</h1>
             </div>
-            
+
             <a className="primary-button"
                style={{margin: "15px"}}
                href="/configurations/new/build"
             >Kurti naują komplektaciją
             </a>
 
-            <div className="orders-table-container">
+            <div className="orders-table-container cfg-table">
 
                 <table className="orders-table">
                     <thead>
@@ -59,7 +58,7 @@ function ConfigurationListPage() {
                         <th>Komplektacija</th>
                         <th>Pavadinimas</th>
                         <th>Kompiuterio dalys</th>
-                        {/*<th>Kaina</th>*/}
+                        <th>Kiekis</th>
                         <th></th>
                         <th></th>
                     </tr>
@@ -75,12 +74,7 @@ function ConfigurationListPage() {
                                     {build.parts.map(part => part.name).slice(0, 3).join(', ') + '...'}
                                 </span>
                             </td>
-                            {/*<td>{*/}
-                            {/*    build.parts.reduce((accumulator, currentValue) => */}
-                            {/*        accumulator + (currentValue.price * currentValue.quantity * (1 - currentValue.discount * 0.01))*/}
-                            {/*            , 0).toFixed(2)*/}
-                            {/*    } €*/}
-                            {/*</td>*/}
+                            <td><ConfigurationCart build={build} /></td>
                             <td>
                                 <a
                                     href={`/configurations/${build.id}/build`}
@@ -90,7 +84,7 @@ function ConfigurationListPage() {
                                 </a>
                             </td>
                             <td>
-                                <button className="danger-button" onClick={() => HandleDelete(build.id)}>Ištrinti</button>
+                                <button className="danger-button" onClick={() => HandleDelete()}>Ištrinti</button>
                             </td>
                         </tr>
                     ))}
@@ -102,7 +96,7 @@ function ConfigurationListPage() {
                 Į pagrindinį puslapį
             </a>
         </section>
-        
+
     )
 }
 

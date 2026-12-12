@@ -1,0 +1,15 @@
+.orders-table-container.cfg-table { overflow-x: auto; }
+.cfg-table .orders-table :is(td, th) { padding-inline: 12px; }
+.cfg-table .orders-table td:nth-child(2) { white-space: normal; min-width: 120px; }
+.cfg-table .orders-table td:nth-child(3) { min-width: 150px; }
+.cfg-table .orders-table td:nth-child(4) { font-weight: 400; white-space: normal; }
+.cfg-table .order-details-link { white-space: nowrap; }
+.cfg-controls { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.cfg-controls .cart-quantity-control { flex-shrink: 0; align-items: stretch; }
+.cfg-controls .cart-quantity-control input { width: 46px; }
+.cfg-table button:disabled { opacity: .55; cursor: not-allowed; }
+.cfg-table .cfg-warning { display: block; color: #a42626; margin-top: 5px; max-width: 250px; }
+.cfg-table .cfg-success { color: #176745; }
+.cfg-table .cfg-success a { color: #2257ae; }
+.cfg-action { width: max-content; }
+.cfg-action small { display: block; margin-top: 7px; max-width: 235px; line-height: 1.4; }

@@ -41,6 +41,7 @@ public class PcBuilderContext(DbContextOptions<PcBuilderContext> options) : DbCo
             entity.Property(x => x.Id).HasColumnName("Id");
             entity.Property(x => x.Name).HasColumnName("Pavadinimas");
             entity.Property(x => x.Price).HasColumnName("Kaina");
+            entity.Property<int>("OwnerId").HasColumnName("FK_Paskyra");
         });
 
         modelBuilder.Entity<ConfigurationPart>(entity =>
