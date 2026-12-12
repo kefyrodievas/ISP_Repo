@@ -1,0 +1,6 @@
+{
+  "files.associations": {
+    "**/Other/Database/*.sql": "plaintext",
+    "**/Other/Database/**/*.sql": "plaintext"
+  }
+}

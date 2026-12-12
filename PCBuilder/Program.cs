@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.AspNetCore.Mvc;
-using PCBuilder.Authentication;
 using PCBuilder.Controllers;
 using PCBuilder.Data;
 
@@ -68,7 +67,7 @@ builder.Services
             : CookieSecurePolicy.Always;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
-        options.EventsType = typeof(ValidateAccountCookieEvents);
+        options.EventsType = typeof(AuthenticationController.ValidateAccountCookieEvents);
     });
 
 builder.Services.AddAuthorization();
@@ -90,7 +89,7 @@ var serverVersion = new MySqlServerVersion(new Version(8, 0, 0));
 builder.Services.AddDbContext<PcBuilderContext>(options =>
     options.UseMySql(efDataSource, serverVersion));
 
-builder.Services.AddScoped<ValidateAccountCookieEvents>();
+builder.Services.AddScoped<AuthenticationController.ValidateAccountCookieEvents>();
 
 builder.Services.AddCors(options =>
 {

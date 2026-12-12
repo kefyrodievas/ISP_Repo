@@ -201,7 +201,7 @@ function OrderListPage() {
         <div className="orders-table-scroll" style={{ overflowX: 'auto' }}>
           <table className="orders-table">
             <thead>
-              <tr><th>Sukūrimo data</th><th>Siuntos kodas</th><th>Suma</th><th>Nuolaida</th><th>Būsena</th><th></th></tr>
+              <tr><th>Sukūrimo data</th><th>Siuntos kodas</th><th>Galutinė suma</th><th>Nuolaida</th><th>Būsena</th><th></th></tr>
             </thead>
             <tbody>
               {filteredOrders.map((order) => (
@@ -224,7 +224,6 @@ function OrderListPage() {
         {error && <p role="alert" className="catalog-error">{error}</p>}
        </div>
       </div>
-      <div className="order-back-row"><Link to="/" className="secondary-button">Grįžti į pagrindinį puslapį</Link></div>
     </section>
   )
 }

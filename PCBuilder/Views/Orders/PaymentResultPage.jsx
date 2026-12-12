@@ -36,7 +36,6 @@ function PaymentResultPage() {
           <p>Jūsų užsakymo apmokėjimo informacija.</p>
         </div>
         <p role="status">Kraunamas rezultatas...</p>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -54,7 +53,6 @@ function PaymentResultPage() {
           <h2>Užsakymas nerastas</h2>
           <p>{error || 'Pasirinktas užsakymas neegzistuoja.'}</p>
         </div>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -73,7 +71,6 @@ function PaymentResultPage() {
           <p>Atšaukto užsakymo apmokėti negalima.</p>
 
         </div>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -92,7 +89,6 @@ function PaymentResultPage() {
           <p>Užsakymo apmokėjimas nebuvo patvirtintas.</p>
 
         </div>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -124,7 +120,6 @@ function PaymentResultPage() {
         )}
 
       </div>
-      <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
     </section>
   )
 }

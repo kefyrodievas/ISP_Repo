@@ -64,7 +64,6 @@ function OrderDetailsPage() {
         <div className="order-back-row"><OrderBackLink /></div>
         <div className="page-heading"><h1>Užsakymo peržiūra</h1></div>
         <p role="status">Kraunamas užsakymas...</p>
-        <div className="order-back-row"><OrderBackLink /></div>
       </section>
     )
   }
@@ -83,7 +82,6 @@ function OrderDetailsPage() {
           <p>{error || 'Pasirinktas užsakymas neegzistuoja arba nebėra pasiekiamas.'}</p>
 
         </div>
-        <div className="order-back-row"><OrderBackLink /></div>
       </section>
     )
   }
@@ -257,7 +255,6 @@ function OrderDetailsPage() {
           </div>
         </div>
       </div>
-      <div className="order-back-row"><OrderBackLink /></div>
     </section>
   )
 }

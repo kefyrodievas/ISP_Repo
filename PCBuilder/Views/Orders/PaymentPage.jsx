@@ -88,7 +88,6 @@ function PaymentPage() {
           <h1>Užsakymo apmokėjimas</h1>
         </div>
         <p role="status">Kraunamas užsakymas...</p>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -103,7 +102,6 @@ function PaymentPage() {
         <div className="payment-order-summary">
           <p>{loadError || 'Nepavyko rasti užsakymo. Bandykite dar kartą.'}</p>
         </div>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -119,7 +117,6 @@ function PaymentPage() {
           <p>Šio užsakymo apmokėti nebegalima.</p>
           <p>Užsakymo būsena: {order.status}</p>
         </div>
-        <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       </section>
     )
   }
@@ -130,7 +127,6 @@ function PaymentPage() {
 
   return (
     <section className="payment-page">
-      <div className="order-back-row"><Link to={`/orders/${id}`} className="secondary-button">Grįžti į užsakymą</Link></div>
       <div className="page-heading">
         <h1>Užsakymo apmokėjimas</h1>
         <p>Įveskite pristatymo adresą ir pasirinkite banką.</p>
