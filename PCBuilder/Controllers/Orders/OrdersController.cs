@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PCBuilder.Data;
 using PCBuilder.Models;
+using PCBuilder.Services;
 
 namespace PCBuilder.Controllers;
 
@@ -78,6 +79,24 @@ public sealed class OrdersController(
         return order is null ? NotFound() : Ok(order);
     }
 
+    [HttpPost("cart/checkout")]
+    public async Task<IActionResult> CheckoutCart(
+        [FromBody] CartCheckoutRequest request,
+        [FromServices] CartService cart,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetAccountId(out var buyerId)) return Unauthorized();
+        try
+        {
+            var id = await cart.CheckoutAsync(buyerId, request, cancellationToken);
+            return Ok(new { id });
+        }
+        catch (CartConflict ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
     [HttpPost]
     [EndpointSummary("Create an unpaid order from the cart items")]
     [ProducesResponseType<OrderResponse>(StatusCodes.Status201Created)]
@@ -91,6 +110,9 @@ public sealed class OrdersController(
         {
             return Unauthorized();
         }
+
+        if (request.Items.GroupBy(x => (x.Type, x.Id)).Any(g => g.Count() > 1))
+            return BadRequest(new { message = "Sujunkite pasikartojančias prekes į vieną eilutę." });
 
         var result = await CreateOrderAsync(buyerId, request, cancellationToken);
         if (result.Order is not null)
@@ -222,7 +244,7 @@ public sealed class OrdersController(
             .AsNoTracking()
             .Include(x => x.Address)
             .SingleOrDefaultAsync(
-                x => x.Id == orderId && x.BuyerId == buyerId,
+                x => x.Id == orderId && x.BuyerId == buyerId && x.Status != "Krepšelis",
                 cancellationToken);
         if (order is null)
         {

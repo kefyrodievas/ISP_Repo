@@ -82,8 +82,7 @@ public sealed class CatalogController(PcBuilderContext db, RatingController rati
     [HttpGet("parts/{id:int}")]
     public async Task<IActionResult> GetPart(int id)
     {
-        var today = DateTime.Today;
-        var tomorrow = today.AddDays(1);
+        var now = DateTime.UtcNow;
 
         var part = await db.ComputerParts.AsNoTracking()
             .Where(p => p.Id == id)
@@ -102,11 +101,13 @@ public sealed class CatalogController(PcBuilderContext db, RatingController rati
                 p.Category,
                 p.Rating,
                 Price = p.Prices
-                    .OrderByDescending(k => k.SetAt).ThenByDescending(k => k.Id)
+                    .OrderByDescending(k => k.SetAt <= now)
+                    .ThenByDescending(k => k.SetAt).ThenByDescending(k => k.Id)
                     .Select(k => (double?)k.Amount).FirstOrDefault(),
                 Discount = p.Promotions
-                    .Where(a => a.StartDate < tomorrow && a.EndDate >= today)
-                    .Max(a => (double?)a.Percent),
+                    .Where(a => a.StartDate <= now && a.EndDate >= now)
+                    .OrderByDescending(a => a.StartDate).ThenByDescending(a => a.Id)
+                    .Select(a => (double?)a.Percent).FirstOrDefault(),
                 Images = p.Photos
                     .OrderBy(n => n.Position)
                     .Select(n => new { n.Id, n.Url, n.Name }).ToList(),
@@ -276,8 +277,7 @@ public sealed class CatalogController(PcBuilderContext db, RatingController rati
     // The catalog is small, so parts are filtered in memory: this keeps facet counts simple.
     private async Task<List<CatalogPart>> LoadParts(string? phraseText)
     {
-        var today = DateTime.Today;
-        var tomorrow = today.AddDays(1);
+        var now = DateTime.UtcNow;
         var query = db.ComputerParts.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(phraseText))
@@ -308,11 +308,13 @@ public sealed class CatalogController(PcBuilderContext db, RatingController rati
                 ReviewCount = p.Reviews.Count(r =>
                     r.Status == ReviewStatus.Active || r.Status == ReviewStatus.Edited),
                 Price = p.Prices
-                    .OrderByDescending(k => k.SetAt).ThenByDescending(k => k.Id)
+                    .OrderByDescending(k => k.SetAt <= now)
+                    .ThenByDescending(k => k.SetAt).ThenByDescending(k => k.Id)
                     .Select(k => (double?)k.Amount).FirstOrDefault(),
                 Discount = p.Promotions
-                    .Where(a => a.StartDate < tomorrow && a.EndDate >= today)
-                    .Max(a => (double?)a.Percent),
+                    .Where(a => a.StartDate <= now && a.EndDate >= now)
+                    .OrderByDescending(a => a.StartDate).ThenByDescending(a => a.Id)
+                    .Select(a => (double?)a.Percent).FirstOrDefault(),
                 Image = p.Photos
                     .OrderBy(n => n.Position)
                     .Select(n => n.Url).FirstOrDefault(),
@@ -346,5 +348,5 @@ public sealed class CatalogController(PcBuilderContext db, RatingController rati
     }
 
     private static double? CalculateSalePrice(double? price, double? discount) =>
-        price == null || discount == null ? null : Math.Round(price.Value * (1 - discount.Value / 100), 2);
+        price == null || discount == null ? null : (double)((decimal)price.Value - Math.Round((decimal)price.Value * (decimal)discount.Value / 100m, 2, MidpointRounding.AwayFromZero));
 }

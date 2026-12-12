@@ -1,136 +1,120 @@
 import './cartNotice.css'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { formatEuro } from '../../Services/Utilities/Shared/format'
-import { cartTotal, getCart, itemKey, storeCart } from '../../Services/Data/Orders/cartModel'
-import { createOrder, getQuote } from '../../Services/Api/Orders/cartApi'
+import { checkout, getCart, removeLine } from '../../Services/Api/Orders/cartApi'
 import { useAuth } from '../Shared/authContext'
+import ApiMessage from '../Shared/ApiMessage'
 
-function insufficient({ item, quote }) {
-  return quote?.stockQuantity != null && item.quantity > quote.stockQuantity
+function unavailable(line) {
+  if (!line.quote || line.quote.unitPrice <= 0) return 'Prekė nebeparduodama.'
+  if (line.quantity < 1 || line.quantity > 100) return 'Netinkamas prekės kiekis.'
+  if (line.quote.stockQuantity != null && line.quantity > line.quote.stockQuantity)
+    return `Sandėlyje liko ${line.quote.stockQuantity} vnt. Pašalinkite prekę ir pasirinkite mažesnį kiekį.`
+  return ''
 }
 
 export default function CartPage() {
   const { user, isLoading } = useAuth()
   if (isLoading || !user) return null
-  return <BuyerCart key={user.id} buyerId={user.id} />
+  return <BuyerCart key={user.id} />
 }
 
-function BuyerCart({ buyerId }) {
-  const [rows, setRows] = useState(() => {
-    try { return getCart(buyerId).map(item => ({ item })) } catch { return null }
-  })
-  const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
+function BuyerCart() {
+  const [cart, setCart] = useState(null)
+  const [error, setError] = useState(null)
+  const [pending, setPending] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const busy = useRef(false)
   const navigate = useNavigate()
 
   useEffect(() => {
     const controller = new AbortController()
-    const { signal } = controller
-    let items
-    try { items = getCart(buyerId) } catch { return }
-    for (const item of items) {
-      const update = changes => {
-        if (!signal.aborted) setRows(previous => previous?.map(row =>
-          itemKey(row.item) === itemKey(item) ? { ...row, ...changes } : row))
-      }
-      getQuote(item, signal)
-        .then(quote => update({ quote }))
-        .catch(reason => update({ error: reason.message }))
-    }
+    getCart(controller.signal).then(result => {
+      if (!controller.signal.aborted) setCart(result)
+    }).catch(reason => {
+      if (!controller.signal.aborted) setError(reason)
+    })
     return () => controller.abort()
-  }, [buyerId])
+  }, [attempt])
 
-  if (!rows) return <p role="alert">Nepavyko pasiekti naršyklėje saugomo krepšelio.</p>
-  const total = cartTotal(rows)
-  const loading = rows.some(row => !row.quote && !row.error)
-  const blocked = pending || !rows.length || total === null || rows.some(insufficient)
-
-  function remove(item) {
-    const remaining = rows.filter(row => itemKey(row.item) !== itemKey(item))
-    try {
-      storeCart(buyerId, remaining.map(row => row.item))
-      setRows(remaining)
-      setError('')
-    } catch {
-      setError('Nepavyko pašalinti prekės iš krepšelio.')
-    }
+  function reload() {
+    setCart(null)
+    setError(null)
+    setAttempt(value => value + 1)
   }
 
-  async function submit() {
-    if (blocked) return
-    setPending(true)
-    setError('')
+  async function update(line) {
+    if (busy.current || error) return
+    busy.current = true
+    setPending(line ? 'remove' : 'checkout')
     try {
-      const items = rows.map(row => row.item)
-      const order = await createOrder(items)
-      try {
-        const latest = getCart(buyerId)
-        const remaining = latest.map(item => {
-          const ordered = items.find(line => itemKey(line) === itemKey(item))
-          return { ...item, quantity: item.quantity - (ordered?.quantity ?? 0) }
-        }).filter(item => item.quantity > 0)
-        storeCart(buyerId, remaining)
-      } catch {
-        setError(`Užsakymas Nr. ${order.id} sukurtas, bet krepšelio išvalyti nepavyko. Užsakymo nekartokite.`)
-        return
+      if (line) {
+        setCart(await removeLine(line, cart.version))
+      } else {
+        const order = await checkout(cart)
+        navigate('/orders/' + order.id, { replace: true })
       }
-      navigate('/orders/' + order.id)
     } catch (reason) {
-      setError(reason.message)
-      setPending(false)
+      setError(reason)
+    } finally {
+      busy.current = false
+      setPending('')
     }
   }
+
+  if (!cart) return <ApiMessage error={error} onRetry={reload} />
+  const blocked = Boolean(pending || error) || cart.total == null || cart.lines.some(unavailable)
 
   return (
     <section className="cart-page">
       <div className="page-heading"><h1>Krepšelis</h1></div>
       <div className="cart-panel">
-        {error && <p role="alert" className="cart-notice">{error}</p>}
-        {!rows.length ? <>
+        {error && <p role="alert" className="cart-notice">
+          {error.message} <button type="button" className="cart-retry" onClick={reload}>Atnaujinti krepšelį</button>
+        </p>}
+        {!cart.lines.length ? <>
           <p role="status">Krepšelis tuščias. Pasirinkite prekę kataloge.</p>
           <Link to="/catalog" className="primary-button">Į komponentų katalogą</Link>
         </> : <>
-          {loading && <p role="status">Tikrinamos kainos ir likučiai…</p>}
           <div className="cart-table-wrapper">
             <table className="cart-table">
               <thead><tr>
                 <th>Prekė</th><th>Kiekis</th><th>Vieneto kaina</th><th>Suma</th><th>Veiksmai</th>
               </tr></thead>
               <tbody>
-                {rows.map(row => {
-                  const { item, quote } = row
-                  const configuration = item.type === 'configuration'
-                  const path = configuration ? '/configurations/' + item.id + '/build' : '/catalog/' + item.id
-                  const name = quote?.name || (configuration ? 'Komplektacija #' : 'Prekė #') + item.id
-                  return <tr key={itemKey(item)}>
+                {cart.lines.map(line => {
+                  const { quote, quantity } = line
+                  const configuration = line.type === 'configuration'
+                  const name = quote?.name || (configuration ? 'Komplektacija #' : 'Prekė #') + line.id
+                  const issue = unavailable(line)
+                  const sum = quote ? quote.productSum - quote.discount : null
+                  return <tr key={line.type + ':' + line.lineId}>
                     <td>
-                      <Link to={path} className="cart-product-link">{name}</Link>
-                      {row.error && <p role="alert" className="cart-notice">{row.error}</p>}
-                      {insufficient(row) && <p role="alert" className="cart-notice">
-                        Sandėlyje liko {quote.stockQuantity} vnt. Pašalinkite prekę ir pasirinkite mažesnį kiekį.
-                      </p>}
+                      {configuration ? <Link to="/configurations" className="cart-product-link">{name} (komplektacija)</Link>
+                        : <Link to={'/catalog/' + line.id} className="cart-product-link">{name}</Link>}
+                      {issue && <p role="alert" className="cart-notice">{issue}</p>}
                     </td>
-                    <td>{item.quantity} vnt.</td>
+                    <td>{quantity} vnt.</td>
                     <td>{quote && quote.discountPercent > 0 ? <>
                       <del>{formatEuro(quote.unitPrice)}</del>{' '}
-                      {formatEuro(quote.unitPrice * (1 - quote.discountPercent / 100))}
+                      {formatEuro(sum / quantity)}
                     </> : quote ? formatEuro(quote.unitPrice) : '—'}</td>
-                    <td><strong>{quote ? formatEuro(cartTotal([row])) : '—'}</strong></td>
-                    <td><button type="button" className="danger-button" disabled={pending}
-                      aria-label={'Pašalinti prekę ' + name} onClick={() => remove(item)}>Pašalinti prekę</button></td>
+                    <td><strong>{sum === null ? '—' : formatEuro(sum)}</strong></td>
+                    <td><button type="button" className="danger-button" disabled={Boolean(pending || error)}
+                      aria-label={'Pašalinti prekę ' + name} onClick={() => update(line)}>Pašalinti prekę</button></td>
                   </tr>
                 })}
               </tbody>
             </table>
           </div>
           <div className="cart-total" aria-live="polite">
-            <span>Iš viso</span><strong>{total === null ? '—' : formatEuro(total)}</strong>
+            <span>Iš viso</span><strong>{cart.total === null ? '—' : formatEuro(cart.total)}</strong>
           </div>
           <div className="cart-actions">
             <Link to="/catalog" className="secondary-button">Tęsti apsipirkimą</Link>
-            <button type="button" className="primary-button" onClick={submit} disabled={blocked}>
-              {pending ? 'Kuriamas užsakymas…' : 'Kurti užsakymą'}
+            <button type="button" className="primary-button" onClick={() => update(null)} disabled={blocked}>
+              {pending === 'checkout' ? 'Kuriamas užsakymas…' : 'Kurti užsakymą'}
             </button>
           </div>
         </>}

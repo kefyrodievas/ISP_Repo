@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatEuro, formatNumber } from '../../Services/Utilities/Shared/format'
 import RatingStars from '../Shared/RatingStars'
-import AddToCart from '../Orders/AddToCart'
 
 function CatalogProductCard({ product, view }) {
   const link = `/catalog/${product.id}`
@@ -11,7 +10,7 @@ function CatalogProductCard({ product, view }) {
     <article className={view === 'list' ? 'catalog-card is-list' : 'catalog-card'}>
       <Link to={link} className="catalog-card-image" tabIndex={-1} aria-hidden="true">
         {product.image && <img src={product.image} alt="" loading="lazy" />}
-        {product.salePrice !== null && (
+        {product.price > 0 && product.salePrice !== null && (
           <span className="discount-badge">-{formatNumber(product.discount)}%</span>
         )}
       </Link>
@@ -50,7 +49,7 @@ function CatalogProductCard({ product, view }) {
 
       <div className="catalog-card-buy">
         <div className="catalog-card-price">
-          {product.price === null ? (
+          {!(product.price > 0) ? (
             <span className="catalog-price-unavailable">Kaina nenurodyta</span>
           ) : product.salePrice !== null ? (
             <>
@@ -61,8 +60,6 @@ function CatalogProductCard({ product, view }) {
             <span className="catalog-price">{formatEuro(product.price)}</span>
           )}
         </div>
-
-        <AddToCart key={product.id} product={product} compact />
       </div>
     </article>
   )

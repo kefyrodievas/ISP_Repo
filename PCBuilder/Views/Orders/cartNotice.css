@@ -59,3 +59,11 @@
   .cart-product-actions > .secondary-button { flex-basis: 100%; }
   .cart-product-actions .cart-add-button { flex: 1 0 100px; min-width: 0; padding: 0 8px; }
 }
+.cart-retry {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #2257ae;
+  text-decoration: underline;
+  cursor: pointer;
+}

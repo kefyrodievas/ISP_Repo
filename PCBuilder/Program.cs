@@ -20,6 +20,7 @@ builder.Services.Configure<RazorViewEngineOptions>(options =>
 });
 builder.Services.AddHttpClient();
 builder.Services.AddMemoryCache();
+builder.Services.AddScoped<PCBuilder.Services.CartService>();
 builder.Services.AddHttpClient("SerpApi", client => client.Timeout = TimeSpan.FromSeconds(8))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();

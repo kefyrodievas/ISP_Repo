@@ -5,11 +5,12 @@ import { formatDate, formatEuro, formatNumber, formatStars } from '../../Service
 import './productLoading.css'
 import RatingSummary from '../Shared/RatingSummary'
 import ApiMessage from '../Shared/ApiMessage'
-import AddToCart from '../Orders/AddToCart'
+import AddToCart from '../Shared/AddToCart'
 
 function ComponentDetailsPage() {
   const { id } = useParams()
   const { data: component, error, loading, reload } = useApi(`/api/catalog/parts/${id}`)
+  const [updatedStock, setUpdatedStock] = useState(null)
   const [activeImage, setActiveImage] = useState(0)
 
   if (loading || error || !component) {
@@ -86,8 +87,8 @@ function ComponentDetailsPage() {
         <h2 className="component-title">{component.name}</h2>
 
         <div className="component-price-block">
-          {price === null ? (
-            <span className="catalog-price-unavailable">Kaina nenurodyta</span>
+          {!(price > 0) ? (
+            <span className="catalog-price-unavailable">Šios prekės į krepšelį įdėti negalima, nes kaina dar nenurodyta.</span>
           ) : component.salePrice !== null ? (
             <>
               <span className="catalog-price-old">{formatEuro(price)}</span>
@@ -100,11 +101,13 @@ function ComponentDetailsPage() {
         </div>
 
         <p className="component-stock">
-          Sandėlio kiekis: <strong>{component.stock} vnt.</strong>
+          Sandėlio kiekis: <strong>{updatedStock?.id === component.id ? updatedStock.value : component.stock} vnt.</strong>
         </p>
 
         <div className="order-cancel-actions cart-product-actions">
-          <AddToCart key={component.id} product={component} />
+          {price > 0 && (
+            <AddToCart key={component.id} product={component} onStockChange={value => setUpdatedStock({ id: component.id, value })} />
+          )}
 
           <button
             type="button"
