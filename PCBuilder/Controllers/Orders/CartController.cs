@@ -74,6 +74,7 @@ public sealed class CartController(PcBuilderContext db) : ControllerBase
         int quantity,
         CancellationToken cancellationToken)
     {
+        // Krepšelio valdyklis -> Kompiuterio dalis (skaityti prekės duomenis)
         var part = await db.ComputerParts
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == partId, cancellationToken);
@@ -134,6 +135,7 @@ public sealed class CartController(PcBuilderContext db) : ControllerBase
         DateTime effectiveDate,
         CancellationToken cancellationToken)
     {
+        // Krepšelio valdyklis -> Akcija (skaityti aktyvią akciją)
         var promotion = await db.Promotions
             .AsNoTracking()
             .Where(x => x.ComputerPartId == partId &&
@@ -150,6 +152,7 @@ public sealed class CartController(PcBuilderContext db) : ControllerBase
         DateTime effectiveDate,
         CancellationToken cancellationToken)
     {
+        // Krepšelio valdyklis -> Komplektacija (skaityti komplektacijos duomenis)
         var storedConfiguration = await db.Configurations
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == configurationId, cancellationToken);
@@ -158,6 +161,7 @@ public sealed class CartController(PcBuilderContext db) : ControllerBase
             return null;
         }
 
+        // Krepšelio valdyklis -> Komplektacijos dalis (skaityti komplektacijos dalis)
         var components = await db.ConfigurationParts
             .AsNoTracking()
             .Where(x => x.ConfigurationId == configurationId)
@@ -206,6 +210,7 @@ public sealed class CartController(PcBuilderContext db) : ControllerBase
         int partId,
         CancellationToken cancellationToken)
     {
+        // Krepšelio valdyklis -> Kaina (skaityti naujausią kainą)
         var price = await db.Prices
             .AsNoTracking()
             .Where(x => x.ComputerPartId == partId)

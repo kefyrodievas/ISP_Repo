@@ -17,6 +17,7 @@ public sealed class PaymentsController(
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     PcBuilderContext db,
+    ShipmentsController shipmentsController,
     ILogger<PaymentsController> logger) : ControllerBase
 {
     [HttpPost("{orderId:int}/payment")]
@@ -65,10 +66,7 @@ public sealed class PaymentsController(
         var client = httpClientFactory.CreateClient();
         var paymentBaseUrl =
             configuration["MockServices:PaymentBaseUrl"]?.TrimEnd('/') ??
-            "http://localhost:5220";
-        var shippingBaseUrl =
-            configuration["MockServices:ShippingBaseUrl"]?.TrimEnd('/') ??
-            "http://localhost:5210";
+            "http://localhost:5000";
         var amount = order.ProductSum - order.Discount;
         var deliveryAddress = new DeliveryAddress(
             request.Country,
@@ -81,6 +79,7 @@ public sealed class PaymentsController(
         MockPaymentResponse? payment;
         try
         {
+            // Apmokėjimų valdyklis -> Apmokėjimų sąsaja (POST /api/payments)
             using var paymentResponse = await client.PostAsJsonAsync(
                 $"{paymentBaseUrl}/api/payments",
                 new MockPaymentRequest(
@@ -124,38 +123,14 @@ public sealed class PaymentsController(
                     false));
         }
 
-        CreateShipmentResponse? shipment;
-        try
+        // Apmokėjimų valdyklis -> Siuntų valdyklis (OrderShipmentAsync)
+        var shipment = await shipmentsController.OrderShipmentAsync(
+            orderId, deliveryAddress, cancellationToken);
+        if (shipment is not { Success: true, ShipmentCode: not null })
         {
-            using var shipmentResponse = await client.PostAsJsonAsync(
-                $"{shippingBaseUrl}/api/shipments",
-                new CreateShipmentRequest(
-                    orderId.ToString(CultureInfo.InvariantCulture),
-                    deliveryAddress),
-                cancellationToken);
-            shipment = await shipmentResponse.Content.ReadFromJsonAsync<CreateShipmentResponse>(
-                cancellationToken);
-            if (!shipmentResponse.IsSuccessStatusCode ||
-                shipment is not { Success: true, ShipmentCode: not null })
-            {
-                var message = shipment?.Message ??
-                    "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.";
-                logger.LogWarning(
-                    "Payment succeeded but shipment ordering failed for order {OrderId}: {Message}",
-                    orderId,
-                    message);
-                return Ok(new ProcessPaymentResponse(true, message, null, true, false));
-            }
-        }
-        catch (Exception exception) when (
-            exception is HttpRequestException or JsonException)
-        {
-            logger.LogError(
-                exception,
-                "Payment succeeded but shipment ordering failed for order {OrderId}.",
-                orderId);
-            return Ok(new ProcessPaymentResponse(
-                true, "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.", null, true, false));
+            var message = shipment?.Message ??
+                "Apmokėjimas pavyko, tačiau siuntos užsakyti nepavyko.";
+            return Ok(new ProcessPaymentResponse(true, message, null, true, false));
         }
 
         if (!await SaveShipmentCodeAsync(orderId, shipment.ShipmentCode, cancellationToken))
@@ -176,6 +151,7 @@ public sealed class PaymentsController(
         int orderId,
         CancellationToken cancellationToken)
     {
+        // Apmokėjimų valdyklis -> Paskyra (skaityti pirkėjo vardą, pavardę, el. paštą)
         var context = await (
             from order in db.Orders.AsNoTracking()
             join buyer in db.Accounts.AsNoTracking()
@@ -222,6 +198,7 @@ public sealed class PaymentsController(
             return null;
         }
 
+        // Apmokėjimų valdyklis -> Adresas (kurti/naujinti prieš mokėjimą)
         if (order.Address is null)
         {
             order.Address = new Address();
@@ -245,6 +222,7 @@ public sealed class PaymentsController(
         CancellationToken cancellationToken)
     {
         var paymentDate = DateTime.UtcNow;
+        // Apmokėjimų valdyklis -> Užsakymas (skaityti būseną; naujinti apmokėjimą)
         return await db.Orders
             .Where(x => x.Id == orderId &&
                         x.BuyerId == buyerId &&

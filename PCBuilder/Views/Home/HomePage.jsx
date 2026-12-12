@@ -1,3 +1,4 @@
+// Pirkėjas -> Pagrindinis langas
 function HomePage() {
   return (
     <section className="hero-section">

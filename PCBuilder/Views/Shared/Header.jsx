@@ -2,29 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from './authContext'
 import { getLogoutCheck } from '../../Services/Api/Authentication/authApi'
+import LogoutConfirmModal from '../Authentication/LogoutPage'
 
-// Atsijungimo patvirtinimo langas: shown when the buyer still has unpaid orders.
-function LogoutConfirmModal({ unpaidOrders, isBusy, onConfirm, onCancel }) {
-  return (
-    <div className="modal-overlay">
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title">
-        <h2 id="logout-title">Turite neapmokėtų užsakymų</h2>
-        <p>
-          Neapmokėtų užsakymų: {unpaidOrders}. Juos galėsite apmokėti vėl prisijungę.
-          Ar tikrai norite atsijungti?
-        </p>
-        <div className="modal-actions">
-          <button type="button" className="secondary-button" onClick={onCancel} disabled={isBusy}>
-            Atšaukti
-          </button>
-          <button type="button" className="danger-button" onClick={onConfirm} disabled={isBusy}>
-            Atsijungti
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
 function Header() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -79,6 +58,7 @@ function Header() {
         <Link to="/">Pagrindinis</Link>
         <Link to="/catalog">Komponentai</Link>
         <Link to="/configurations">Komplektacijos</Link>
+        {/* Pagrindinis langas -> Užsakymų valdyklis (perėjimas į užsakymų sąrašą) */}
         {user?.role === 'Pirkėjas' && <Link to="/orders">Mano užsakymai</Link>}
         {user?.role === 'Administratorius' && (
           <Link to="/admin/accounts">Administravimas</Link>

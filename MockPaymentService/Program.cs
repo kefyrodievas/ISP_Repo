@@ -4,6 +4,7 @@ builder.Services.AddOpenApi();
 var app = builder.Build();
 app.MapOpenApi();
 
+// Apmokėjimų sąsaja -> Mokėjimų sistema
 app.MapPost("/api/payments", (PaymentRequest request) =>
 {
     return Results.Ok(new PaymentResponse(true, "Mokėjimas patvirtintas."));
@@ -16,7 +17,6 @@ app.MapPost("/api/payments", (PaymentRequest request) =>
 
 app.Run();
 
-/// <summary>Payment message accepted by the mock payment system.</summary>
 public sealed record PaymentRequest(
     string OrderId,
     decimal Amount,
@@ -25,5 +25,4 @@ public sealed record PaymentRequest(
     string LastName,
     string Email);
 
-/// <summary>Mock payment decision returned to the caller.</summary>
 public sealed record PaymentResponse(bool Success, string Message);

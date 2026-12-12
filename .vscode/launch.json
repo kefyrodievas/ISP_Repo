@@ -28,6 +28,42 @@
       }
     },
     {
+      "name": "MockPaymentService",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build MockPaymentService",
+      "program": "${workspaceFolder}/MockPaymentService/bin/Debug/net10.0/MockPaymentService.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/MockPaymentService",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_URLS": "http://localhost:5000",
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "windows": {
+        "console": "internalConsole"
+      },
+      "linux": {
+        "console": "internalConsole"
+      }
+    },
+    {
+      "name": "MockShippingService",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build MockShippingService",
+      "program": "${workspaceFolder}/MockShippingService/bin/Debug/net10.0/MockShippingService.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/MockShippingService",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_URLS": "http://localhost:5001",
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "openOnSessionStart"
+    },
+    {
       "name": "Run React",
       "type": "node-terminal",
       "request": "launch",
@@ -38,6 +74,17 @@
         "pattern": "Local:\\s+(https?://\\S+)",
         "uriFormat": "%s"
       }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full Stack (PCBuilder + Mock Payment + Mock Shipping)",
+      "configurations": [
+        "MockPaymentService",
+        "MockShippingService",
+        "PCBuilder"
+      ],
+      "preLaunchTask": "Build All Services"
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "MockShippingService": {
+    "MockPaymentService": {
       "commandName": "Project",
       "dotnetRunMessages": true,
       "applicationUrl": "http://localhost:5000",
