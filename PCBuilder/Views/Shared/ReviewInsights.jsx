@@ -3,7 +3,7 @@ import './reviewInsights.css'
 
 const number = value => value.toLocaleString('lt-LT', { maximumFractionDigits: 1, useGrouping: true })
 
-export function distribution(reviews, external) {
+function distribution(reviews, external) {
   const valid = Array.isArray(external) && external.length === 5 &&
     external.every(n => Number.isSafeInteger(n) && n >= 0)
   const counts = valid ? [...external] : [0, 0, 0, 0, 0]
@@ -23,7 +23,7 @@ function Source({ item }) {
 
 function Points({ title, items }) {
   if (!items?.length) return null
-  return <div><strong>{title}</strong><ul>
+  return <div>{title && <strong>{title}</strong>}<ul>
     {items.map(item => <li key={item.text}>{item.text} <small> · <Source item={item} /></small></li>)}
   </ul></div>
 }
@@ -32,10 +32,13 @@ function Breakdown({ part, details, loading, error }) {
   const { counts, outside, total, positive } = distribution(part.reviews, details?.counts)
   const expected = part.ratingSummary.external.count
   const source = outside ? (total > outside ? 'PC Builder ir Google Shopping' : 'Google Shopping') : 'Tik PC Builder'
+  const hasPros = details?.pros?.length > 0
+  const hasCons = details?.cons?.length > 0
+  const heading = hasPros && hasCons ? 'Privalumai ir trūkumai' : hasPros ? 'Privalumai' : 'Trūkumai'
   const message = loading ? 'Gaunami išoriniai duomenys…'
     : error || details?.status === 'unavailable' ? 'Išorinių detalių laikinai nepavyko gauti.'
     : expected && !outside ? 'Išorinio įvertinimų pasiskirstymo nėra.'
-    : outside !== expected ? 'Šaltinio detalus balsų skaičius skiriasi nuo suvestinės.' : null
+    : outside !== expected ? `„Google Shopping“ pateikti skaičiai skiriasi. Vidurkiui naudojama ${number(expected)} išorinių įvertinimų, o juostoms ir procentui – ${number(outside)}.` : null
   if (!total && !expected) return null
   return <section className="review-insights" aria-label="Įvertinimų pasiskirstymas">
     {total > 0 && <>
@@ -57,15 +60,15 @@ function Breakdown({ part, details, loading, error }) {
       <small>{source} · {number(total)}</small>
     </>}
     {message && <small role="status">{message}</small>}
-    {(details?.pros?.length > 0 || details?.cons?.length > 0) && <details>
-      <summary>Privalumai ir trūkumai iš išorinių šaltinių</summary>
+    {(hasPros || hasCons) && <details>
+      <summary>{heading} iš išorinių šaltinių</summary>
       <div className="ri-points">
-        <Points title="Privalumai" items={details.pros} />
-        <Points title="Trūkumai" items={details.cons} />
+        <Points title={hasCons ? 'Privalumai' : null} items={details.pros} />
+        <Points title={hasPros ? 'Trūkumai' : null} items={details.cons} />
       </div>
     </details>}
     {details?.reviews?.length > 0 && <details>
-      <summary>Išoriniai atsiliepimai ({details.reviews.length})</summary>
+      <summary>Išorinių atsiliepimų ištraukos ({details.reviews.length})</summary>
       {details.reviews.map(item => <article key={item.text}>
         <strong>{item.author && item.author + ' · '}<Source item={item} /></strong>
         {item.rating != null && <span> · {number(item.rating)} ★</span>}

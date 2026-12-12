@@ -61,6 +61,7 @@ function ReviewForm({ mode, partId, review, back }) {
   const navigate = useNavigate()
   const [rating, setRating] = useState(review?.rating ?? 0)
   const [text, setText] = useState(review?.text ?? '')
+  const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const deleting = mode === 'delete'
@@ -89,11 +90,15 @@ function ReviewForm({ mode, partId, review, back }) {
         <span className="rating-stars" aria-label={rating + ' iš 5'}>{'★'.repeat(rating)}{'☆'.repeat(5 - rating)}</span>
         {text && <p className="review-card-text">{text}</p>}
       </> : <>
-        <StarRating rating={rating} onChange={setRating} disabled={busy} />
+        <div onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setTouched(true)
+        }}>
+          <StarRating rating={rating} onChange={setRating} disabled={busy} />
+        </div>
         <label htmlFor="review-text">Komentaras <span className="review-rating-optional">(neprivalomas)</span></label>
         <textarea id="review-text" placeholder="Kas patiko ar nepatiko?" rows={6} disabled={busy} maxLength={2000}
-          value={text} onChange={e => setText(e.target.value)} />
-        {invalid && text.trim() && <p role="alert" className="review-proto-error">Pasirinkite įvertinimą žvaigždutėmis.</p>}
+          value={text} onBlur={() => setTouched(true)} onChange={e => setText(e.target.value)} />
+        {invalid && (touched || text.trim()) && <p role="alert" className="review-proto-error">Pasirinkite įvertinimą žvaigždutėmis.</p>}
       </>}
       {error && <p role="alert" className="review-proto-error">{error}</p>}
       <div className="review-proto-actions">
