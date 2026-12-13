@@ -14,7 +14,8 @@ namespace PCBuilder.Controllers;
 [Authorize(Roles = "Pirkėjas")]
 public sealed class OrdersController(
     PcBuilderContext db,
-    ShipmentsController shipmentsController) : ControllerBase
+    ShipmentsController shipmentsController,
+    CartService cart) : ControllerBase
 {
     [HttpGet]
     [EndpointSummary("List orders belonging to the signed-in buyer")]
@@ -81,7 +82,6 @@ public sealed class OrdersController(
     [HttpPost("cart/checkout")]
     public async Task<IActionResult> CheckoutCart(
         [FromBody] CartCheckoutRequest request,
-        [FromServices] CartService cart,
         CancellationToken cancellationToken)
     {
         if (!TryGetAccountId(out var buyerId)) return Unauthorized();
@@ -317,7 +317,7 @@ public sealed class OrdersController(
             }
             else if (item.Type == "configuration")
             {
-                var pricing = await ReadConfigurationPricingAsync(
+                var pricing = await cart.ReadConfigurationPricingAsync(
                     item.Id, creationDate, cancellationToken);
                 if (pricing is null)
                 {
@@ -480,7 +480,7 @@ public sealed class OrdersController(
         var responses = new List<OrderLineResponse>(lines.Count);
         foreach (var line in lines)
         {
-            var pricing = await ReadConfigurationPricingAsync(
+            var pricing = await cart.ReadConfigurationPricingAsync(
                 line.ConfigurationId, creationDate, cancellationToken);
             var unitPrice = pricing?.UnitPrice ?? 0m;
             var discountPercent = pricing?.DiscountPercent ?? 0m;
@@ -529,44 +529,6 @@ public sealed class OrdersController(
             User.FindFirstValue(ClaimTypes.NameIdentifier),
             out buyerId);
     }
-    private async Task<ConfigurationPricing?> ReadConfigurationPricingAsync(
-        int configurationId,
-        DateTime effectiveDate,
-        CancellationToken cancellationToken)
-    {
-        // Užsakymų valdyklis -> Komplektacija (skaityti komplektacijos kainą)
-        var storedConfiguration = await db.Configurations
-            .AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == configurationId, cancellationToken);
-        if (storedConfiguration is null)
-        {
-            return null;
-        }
-
-        var components = await db.ConfigurationParts
-            .AsNoTracking()
-            .Where(x => x.ConfigurationId == configurationId)
-            .ToListAsync(cancellationToken);
-        decimal componentGross = 0;
-        decimal componentDiscount = 0;
-        foreach (var component in components)
-        {
-            var componentPrice = await GetPriceAtAsync(
-                component.PartId, effectiveDate, cancellationToken) ?? 0m;
-            var componentDiscountPercent = await GetPromotionAtAsync(
-                component.PartId, effectiveDate, cancellationToken);
-            var lineGross = componentPrice * component.Quantity;
-            componentGross += lineGross;
-            componentDiscount += CalculateDiscount(lineGross, componentDiscountPercent);
-        }
-
-        var unitPrice = ToDecimal(storedConfiguration.Price);
-        var discountPercent = unitPrice > 0 && componentGross > 0
-            ? Math.Min(componentDiscount / unitPrice * 100m, 100m)
-            : 0m;
-        return new ConfigurationPricing(storedConfiguration.Name, unitPrice, discountPercent);
-    }
-
     private async Task<decimal?> GetPriceAtAsync(
         int partId,
         DateTime effectiveDate,
