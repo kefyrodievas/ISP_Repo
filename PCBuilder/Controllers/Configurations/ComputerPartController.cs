@@ -93,7 +93,7 @@ public class ComputerPartController(PcBuilderContext db) : ControllerBase
                 connector.Connector,
                 connector.Quantity,
                 connectortypestandards
-                    .Where(s => s.ConnectorId == connector.Connector.Id)
+                    .Where(s => s.ConnectorTypeId == connector.Connector.Id)
                     .Select(s => s.StandardId)
                     .Join(standards, standardid => standardid, standard => standard.Id, (standardid, standard) => standard).ToList()
             ));

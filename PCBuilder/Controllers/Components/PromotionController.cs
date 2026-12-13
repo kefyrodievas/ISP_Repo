@@ -17,7 +17,7 @@ public record DiscountRequest(
 [ApiController]
 [Route("/api/discount")]
 [Authorize(Roles = "Pardavėjas")]
-public class DiscountController(PcBuilderContext db) : ControllerBase
+public class PartDiscountController(PcBuilderContext db) : ControllerBase
 {
     private int SellerAccountId => int.Parse(
         User.FindFirstValue(ClaimTypes.NameIdentifier)!,
