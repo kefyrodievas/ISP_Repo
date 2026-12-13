@@ -22,12 +22,14 @@ import AccountListPage from '../../../Views/Administration/AccountListPage'
 import ReviewAdministrationPage from '../../../Views/Administration/ReviewAdministrationPage'
 import ConfigurationListPage from '../../../Views/Configuration/ConfigurationListPage'
 import ConfigurationBuilderPage from '../../../Views/Configuration/ConfigurationBuilderPage'
-import ComponentBuilderPage from '../../../Views/Seller/ComponentCreatorPage'
+import ComponentCreatorPage from '../../../Views/Seller/ComponentCreatorPage'
+import ComponentEditPage from '../../../Views/Seller/ComponentEditPage'
 import ComponentListPage from '../../../Views/Seller/ComponentListPage'
 import DiscountPage from '../../../Views/Seller/DiscountPage'
 import SalesReportPage from '../../../Views/Seller/SalesReportPage'
 import ProfilePage from '../../../Views/Authentication/ProfileViewPage'
 import ProfileEditPage from '../../../Views/Authentication/ProfileEditPage'
+import ComponentDiscountPage from '../../../Views/Seller/ComponentDiscountPage'
 
 
 
@@ -261,6 +263,14 @@ function App() {
           }
         />
         <Route
+          path="/components/new"
+          element={
+            <ProtectedLayoutPage role="Pardavėjas">
+            <ComponentCreatorPage />
+            </ProtectedLayoutPage>
+          }
+        />
+        <Route
           path="/components/:id/discount"
           element={
             <ProtectedLayoutPage role="Pardavėjas">
@@ -281,6 +291,14 @@ function App() {
           element={
             <ProtectedLayoutPage role="Pardavėjas">
               <SalesReportPage />
+            </ProtectedLayoutPage>
+          }
+        />
+        <Route
+          path="/components/:id/discounts"
+          element={
+            <ProtectedLayoutPage role="Pardavėjas">
+            <ComponentDiscountPage />
             </ProtectedLayoutPage>
           }
         />

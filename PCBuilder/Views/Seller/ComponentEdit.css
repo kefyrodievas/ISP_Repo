@@ -1,0 +1,144 @@
+.component-edit {
+  --ce-border: #c9ced6;
+  --ce-border-hover: #9aa3b2;
+  --ce-focus: #3b82f6;
+  --ce-radius: 8px;
+  --ce-height: 40px;
+  --ce-text: #1f2937;
+  --ce-muted: #8a92a0;
+}
+
+/* Every field: same box */
+.component-edit .payment-field input,
+.component-edit .payment-field textarea,
+.component-edit .payment-field select,
+.component-edit .ce-conn-name input,
+.component-edit .ce-conn-count input {
+  width: 100%;
+  box-sizing: border-box;
+  height: var(--ce-height);
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ce-text);
+  background: #fff;
+  border: 1px solid var(--ce-border);
+  border-radius: var(--ce-radius);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.component-edit .payment-field textarea {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.component-edit .payment-field select {
+  cursor: pointer;
+}
+
+.component-edit input:hover,
+.component-edit textarea:hover,
+.component-edit select:hover {
+  border-color: var(--ce-border-hover);
+}
+
+.component-edit input:focus,
+.component-edit textarea:focus,
+.component-edit select:focus {
+  border-color: var(--ce-focus);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+.component-edit .payment-field input:hover,
+.component-edit .payment-field textarea:hover,
+.component-edit .payment-field select:hover,
+.component-edit .ce-conn-name input:hover,
+.component-edit .ce-conn-count input:hover {
+  border-color: var(--ce-border-hover);
+}
+
+.component-edit .payment-field input:focus,
+.component-edit .payment-field textarea:focus,
+.component-edit .payment-field select:focus,
+.component-edit .ce-conn-name input:focus,
+.component-edit .ce-conn-count input:focus {
+  border-color: var(--ce-focus);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+.component-edit ::placeholder {
+  color: var(--ce-muted);
+}
+
+/* Connector add row */
+.ce-conn-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ce-conn-name  { flex: 2 1 180px; }
+.ce-conn-count { flex: 0 1 100px; }
+.ce-conn-form .msd { flex: 1 1 200px; }
+
+/* Buttons */
+.ce-btn {
+  height: var(--ce-height);
+  padding: 0 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ce-focus);
+  background: #fff;
+  border: 1px solid var(--ce-focus);
+  border-radius: var(--ce-radius);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.ce-btn:hover { background: #eff6ff; }
+.ce-btn.danger {
+  height: 32px;
+  padding: 0 12px;
+  color: #dc2626;
+  border-color: #fca5a5;
+}
+.ce-btn.danger:hover { background: #fef2f2; }
+
+/* Added connectors */
+.ce-conn-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ce-conn-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 6px 12px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: var(--ce-radius);
+  transition: opacity 0.19s, transform 0.19s;
+}
+.ce-conn-item.leaving {
+  opacity: 0;
+  transform: translateX(8px);
+}
+
+.ce-btn.small {
+  height: 32px;
+  padding: 0 12px;
+}
+
+.ce-conn-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}

@@ -62,6 +62,7 @@ public class ConnectorType
 {
     [Column("Id")] public int Id { get; set; }
     [Column("Pavadinimas")] public string Name { get; set; } = string.Empty;
+    public List<ConnectorTypeStandard> Standards { get; set; } = [];
 }
 
 [Table("Standartas")]
@@ -75,7 +76,7 @@ public class Standard
 public class ConnectorTypeStandard
 {
     [Column("Id")] public int Id { get; set; }
-    [Column("FK_Jungties_tipas")] public int ConnectorId { get; set; }
+    [Column("FK_Jungties_tipas")] public int ConnectorTypeId { get; set; }
     [Column("FK_Standartas")] public int StandardId { get; set; }
 }
 

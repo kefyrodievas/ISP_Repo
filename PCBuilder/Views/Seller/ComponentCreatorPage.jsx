@@ -1,78 +1,149 @@
-import { useParams } from 'react-router-dom'
-import { useState } from 'react'
-import { computerParts, prices } from '../../Services/Data/Shared/mockData'
+import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { request } from "./fetch"
+import MultiSelectDropdown from "./StandardDropdown"
+import "./ComponentEdit.css"
 
-function HandleDelete(id) {
-    if (confirm("Ar tikrai norite ištrinti komponentą?")) {
-        alert('Šis veiksmas šiuo metu nepasiekiamas.')
+async function create_connector(name, standards) {
+    const newConn = { id: 0, name: name, standards: standards }
+    return request("/api/connector/new", 'POST', JSON.stringify(newConn))
+}
+
+async function attachConnToPart(partId, connTypeId, count) {
+    const newConnLink = { id: connTypeId, count: count }
+    return request(`/api/component/${partId}/connector/add`, 'POST', JSON.stringify(newConnLink))
+}
+
+async function submitPart(p) {
+    const newPart = {
+        Name: p.name,
+        Description: p.description,
+        Manufacturer: p.manufacturer,
+        Model: p.model,
+        Weight: Number(p.weight),
+        Width: Number(p.width),
+        Length: Number(p.length),
+        Depth: Number(p.depth),
+        Stock: Number(p.stock),
+        Category: p.category,
+        Price: Number(p.price)
     }
+    return request(`/api/component/new`, 'POST', JSON.stringify(newPart))
 }
 
 function ComponentCreatorPage() {
-    const { id } = useParams()
-    const component = computerParts.find((component) => component.id.toString() === id)
+    const navigate = useNavigate()
 
-    if (!component && id !== "new") {
-        return (
-            <section className="order-details-page">
-                <div className="page-heading">
-                    <h1>Komponento peržiūra</h1>
-                </div>
+    const category_arr = [
+        "Procesorius",
+        "Motininė plokštė",
+        "Operatyvioji atmintis",
+        "Vaizdo plokštė",
+        "Maitinimo blokas",
+        "Procesoriaus aušintuvas"
+    ];
 
-                <div className="order-details-empty">
-                    <h2>Komponentas nerastas</h2>
-                    <p>Pasirinktas komponentas neegzistuoja arba nebėra pasiekiamas.</p>
+    const [standard_list, setStandardList] = useState(null)
+    const [loadError, setLoadError] = useState(null)
+    const [connStandards, setConnStandards] = useState([])
+    const [name, setName] = useState("")
+    const [description, setDescription] = useState("")
+    const [manufacturer, setManufacturer] = useState("")
+    const [model, setModel] = useState("")
+    const [weight, setWeight] = useState("")
+    const [width, setWidth] = useState("")
+    const [length, setLength] = useState("")
+    const [depth, setDepth] = useState("")
+    const [stock, setStock] = useState("")
+    const [category, setCategory] = useState("")
+    const [price, setPrice] = useState("")
+    const [connectors, setConnectors] = useState([])
+    const [connText, setConnText] = useState("")
+    const [connCount, setConnCount] = useState(1)
+    const [leaving, setLeaving] = useState(new Set())
+    const [saving, setSaving] = useState(false)
+    const connLocalId = useRef(0)
 
-                    <div className="order-cancel-actions">
-                        <a href="/configurations" className="secondary-button">
-                            Komponentai
-                        </a>
-                        <a href="/" className="primary-button">
-                            Į pagrindinį puslapį
-                        </a>
-                    </div>
-                </div>
-            </section>
-        )
+    useEffect(() => {
+        let cancelled = false
+        request('/api/standards', 'GET', null)
+            .then(data => { if (!cancelled) setStandardList(data) })
+            .catch(err => { if (!cancelled) setLoadError(err) })
+        return () => { cancelled = true }
+    }, [])
+
+    if (loadError) return <p>Klaida: {loadError.message}</p>
+    if (!standard_list) return <p>Kraunama…</p>
+
+    const addConn = () => {
+        const t = connText.trim()
+        if (!t) return
+        const count = Math.max(1, Number(connCount) || 1)
+        setConnectors((prev) => [
+            ...prev,
+            { id: connLocalId.current++, text: t, standards: connStandards.slice(), count }
+        ])
+        setConnText("")
+        setConnCount(1)
+        setConnStandards([])
     }
-    else {
-        const [manufacturer, setManufacturer] = id === "new" ?
-            useState("") : useState(component.manufacturer)
-        const [model, setModel] = id === "new" ?
-            useState("") : useState(component.model)
-        const [price, setPrice] = id === "new" ?
-            useState(0) : useState(prices.findLast((price) => price.partId.toString() === id).price)
-        const [connectors, setConnectors] = id === "new" ?
-            useState("") : useState(component.connectors.join(', '))
-        const [dimensions, setDimensions] = id === "new" ?
-            useState("") : useState(component.dimensions)
 
+    const removeConn = (id) => {
+        setLeaving((prev) => new Set(prev).add(id))
+        setTimeout(() => {
+            setConnectors((prev) => prev.filter((i) => i.id !== id))
+            setLeaving((prev) => {
+                const next = new Set(prev)
+                next.delete(id)
+                return next
+            })
+        }, 190)
+    }
 
-        function HandleSave() {
-            alert('Šis veiksmas šiuo metu nepasiekiamas.')
+    async function HandleSave() {
+        if (saving) return
+        setSaving(true)
+        try {
+            const part = await submitPart({
+                name, description, manufacturer, model, weight,
+                width, length, depth, stock, category, price
+            })
+
+            for (const conn of connectors) {
+                const created = await create_connector(conn.text, conn.standards)
+                await attachConnToPart(part.partId, created.id, conn.count)
+            }
+
+            navigate('/components')
+        } catch (err) {
+            alert(err.message)
+            setSaving(false)
         }
+    }
 
-        return (
-            <section className="order-details-page">
-                <div className="page-heading">
-                    <h1>Komponento kūrimas/redagavimas</h1>
-                </div>
+    return (
+        <section className="order-details-page component-edit">
+            <div className="page-heading">
+                <h1>Komponento kūrimas</h1>
+            </div>
 
-                <div className="orders-table-container">
-
-                    <div className="order-details-empty">
-
-                        <table className="orders-table">
-                            <tbody>
+            <div className="orders-table-container">
+                <div className="order-details-empty">
+                    <table className="orders-table">
+                        <tbody>
+                            <tr>
+                                <td>Pavadinimas</td>
+                                <td>
+                                    <div className="payment-field">
+                                        <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+                                    </div>
+                                </td>
+                            </tr>
                             <tr>
                                 <td>Gamintojas</td>
                                 <td>
                                     <div className="payment-field">
-                                        <input
-                                            type="text"
-                                            value={manufacturer}
-                                            onChange={(e) => setManufacturer(e.target.value)}
-                                        />
+                                        <input type="text" value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} />
                                     </div>
                                 </td>
                             </tr>
@@ -80,84 +151,151 @@ function ComponentCreatorPage() {
                                 <td>Modelis</td>
                                 <td>
                                     <div className="payment-field">
-                                        <textarea
-                                            value={model}
-                                            style={{height: "50px", border: "1px solid lightgray", borderRadius: "7px", fontSize: "14px"}}
-                                            onChange={(e) => setModel(e.target.value)}
-                                        />
-                                    </div>
-
-                                </td>
-                            </tr>
-                            <tr>
-                                <td>Jungtys</td>
-                                <td>
-                                    <div className="payment-field">
-                                        <textarea
-                                            value={connectors}
-                                            style={{height: "50px", border: "1px solid lightgray", borderRadius: "7px", fontSize: "14px"}}
-                                            onChange={(e) => setConnectors(e.target.value)}
-                                        />
+                                        <input type="text" value={model} onChange={(e) => setModel(e.target.value)} />
                                     </div>
                                 </td>
                             </tr>
                             <tr>
-                                <td>Matmenys</td>
+                                <td>Aprašymas</td>
                                 <td>
                                     <div className="payment-field">
-                                        <textarea
-                                            value={dimensions}
-                                            style={{height: "50px", border: "1px solid lightgray", borderRadius: "7px", fontSize: "14px"}}
-                                            onChange={(e) => setDimensions(e.target.value)}
-                                        />
+                                        <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Ilgis</td>
+                                <td>
+                                    <div className="payment-field">
+                                        <input type="number" value={length} onChange={(e) => setLength(e.target.value)} />
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Plotis</td>
+                                <td>
+                                    <div className="payment-field">
+                                        <input type="number" value={width} onChange={(e) => setWidth(e.target.value)} />
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Gylis</td>
+                                <td>
+                                    <div className="payment-field">
+                                        <input type="number" value={depth} onChange={(e) => setDepth(e.target.value)} />
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Masė(kg)</td>
+                                <td>
+                                    <div className="payment-field">
+                                        <input type="number" value={weight} onChange={(e) => setWeight(e.target.value)} />
                                     </div>
                                 </td>
                             </tr>
                             <tr>
                                 <td>Kaina</td>
                                 <td>
-                                    <div className="payment-field" style={{width: "50%"}}>
-                                        <input
-                                            type="number"
-                                            value={price}
-                                            onChange={(e) => setPrice(e.target.value)}
-                                        />
+                                    <div className="payment-field" style={{ width: "50%" }}>
+                                        <input type="number" value={price} onChange={(e) => setPrice(e.target.value)} />
                                     </div>
-
                                 </td>
                             </tr>
-                            </tbody>
-                        </table>
+                            <tr>
+                                <td>Kiekis</td>
+                                <td>
+                                    <div className="payment-field" style={{ width: "50%" }}>
+                                        <input type="number" value={stock} onChange={(e) => setStock(e.target.value)} />
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Kategorija</td>
+                                <td>
+                                    <div className="payment-field">
+                                        <select
+                                            id="category"
+                                            name="category"
+                                            required
+                                            value={category}
+                                            onChange={(e) => setCategory(e.target.value)}
+                                        >
+                                            <option value="" disabled>Pasirinkite kategoriją</option>
+                                            {category_arr.map((item) => (
+                                                <option key={item} value={item}>{item}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>Jungtys</td>
+                                <td>
+                                    <div className="ce-conn-form">
+                                        <div className="ce-conn-name">
+                                            <input
+                                                value={connText}
+                                                onChange={(e) => setConnText(e.target.value)}
+                                                placeholder="Įvesti pavadinimą"
+                                                maxLength={128}
+                                            />
+                                        </div>
+                                        <div className="ce-conn-count">
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                value={connCount}
+                                                onChange={(e) => setConnCount(e.target.value)}
+                                                placeholder="Kiekis"
+                                            />
+                                        </div>
+                                        <MultiSelectDropdown
+                                            placeholder="Standartai"
+                                            options={standard_list.std_list}
+                                            value={connStandards}
+                                            onChange={setConnStandards}
+                                        />
+                                        <button type="button" className="ce-btn" onClick={addConn}>Pridėti</button>
+                                    </div>
 
+                                    <ul className="ce-conn-list">
+                                        {connectors.map((connector) => (
+                                            <li
+                                                key={connector.id}
+                                                className={`ce-conn-item ${leaving.has(connector.id) ? "leaving" : ""}`}
+                                            >
+                                                <span>{connector.count}× {connector.text}</span>
+                                                <button
+                                                    type="button"
+                                                    className="ce-btn danger"
+                                                    onClick={() => removeConn(connector.id)}
+                                                >
+                                                    Panaikinti
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
 
-                        <div style={{marginTop: "45px", marginBottom: "20px"}}>
-                            <button className="primary-button"
-                            onClick={HandleSave}>
-                                Išsaugoti
-                            </button>
+                    <div style={{ marginTop: "45px", marginBottom: "20px" }}>
+                        <button className="primary-button" onClick={HandleSave} disabled={saving}>
+                            {saving ? "Saugoma…" : "Išsaugoti"}
+                        </button>
+                    </div>
 
-                            <a style={{marginLeft: "10px"}} href={"/components/" + id + "/discount"} className="secondary-button">
-                                        Akcijos taikymas
-                            </a>
-
-                            <button style={{marginLeft: "10px"}} className="danger-button" onClick={() => HandleDelete(component.id)}>Ištrinti</button>
-
-                        </div>
-
-                        <div className="order-cancel-actions">
-                            <a href="/components" className="secondary-button">
-                                Komponentų sąrašas
-                            </a>
-
-                            <a href="/" className="secondary-button">
-                                Į pagrindinį puslapį
-                            </a>
-                        </div>
+                    <div className="order-cancel-actions">
+                        <a href="/components" className="secondary-button">Komponentų sąrašas</a>
+                        <a href="/" className="secondary-button">Į pagrindinį puslapį</a>
                     </div>
                 </div>
-            </section>
-        )
-    }
+            </div>
+        </section>
+    )
 }
 
 export default ComponentCreatorPage
