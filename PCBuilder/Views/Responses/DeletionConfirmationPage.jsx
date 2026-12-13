@@ -1,5 +1,5 @@
 import ReviewAction from '../Shared/ReviewAction'
 
-export default function ReviewDeletePage() {
+export default function DeletionConfirmationPage() {
   return <ReviewAction mode="delete" />
 }
