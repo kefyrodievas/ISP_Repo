@@ -8,10 +8,13 @@ namespace PCBuilder.Controllers;
 public class PriceController(PcBuilderContext db) : ControllerBase
 {
     public async Task<double> GetNewestComputerPartPrice(ComputerPart part) {
-        return await db.Prices.AsNoTracking()
+        var now = DateTime.UtcNow;
+        var prices = db.Prices.AsNoTracking()
             .Where(p => p.ComputerPartId == part.Id)
-            .OrderBy(p => p.SetAt)
-            .Select(p => p.Amount)
-            .FirstOrDefaultAsync();
+            .OrderByDescending(p => p.SetAt)
+            .ThenByDescending(p => p.Id);
+        return await prices.Where(p => p.SetAt <= now)
+            .Select(p => (double?)p.Amount)
+            .FirstOrDefaultAsync() ?? await prices.Select(p => p.Amount).FirstOrDefaultAsync();
     }
 }
