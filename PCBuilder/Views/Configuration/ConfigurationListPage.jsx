@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '../../Services/Api/Shared/apiClient'
 import ConfigurationCart from '../Orders/ConfigurationCart'
+import DeletePopup from './ConfigurationDeleteConfirmPage'
 
 const URL = "/api/configurations";
 
@@ -83,19 +84,8 @@ function ConfigurationListPage() {
             </a>
 
             {deleteId != null && (
-                <div className="modal-overlay">
-                    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="logout-title">
-                        <h2 id="logout-title">Ar tikrai norite ištrinti komplektaciją? (id: {deleteId})</h2>
-                        <div className="modal-actions">
-                            <button type="button" className="secondary-button" onClick={() => setDeleteId(null)}>
-                                Atšaukti
-                            </button>
-                            <button type="button" className="danger-button" onClick={() => HandleDelete()}>
-                                Ištrinti
-                            </button>
-                        </div>
-                    </div>
-                </div>)}
+                <DeletePopup deleteId = {deleteId} handleCancel={() => setDeleteId(null)} handleDelete={() => HandleDelete()} />
+            )}
         </section>
         
         

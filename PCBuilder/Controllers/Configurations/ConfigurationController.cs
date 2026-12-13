@@ -180,6 +180,12 @@ public class ConfigurationController(PcBuilderContext db, IWebHostEnvironment en
         if (configuration.AccountId != BuyerAccountId) 
             return Forbid("Draudžiama trinti ne savo komplektaciją");
         
+        IEnumerable<ComputerPart> parts = await _computerPartController.GetConfigurationParts(configuration);
+        foreach(ComputerPart part in parts)
+        {
+            await _computerPartController.DeleteConfigurationPart(part.Id, configuration, true);
+        }
+        
         db.Configurations.Remove(configuration);
         await db.SaveChangesAsync();
         return Ok("Komplektacija pašalinta");

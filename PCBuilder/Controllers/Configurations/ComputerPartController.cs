@@ -42,7 +42,7 @@ public class ComputerPartController(PcBuilderContext db) : ControllerBase
         return part;
     }
     
-    public async Task<ComputerPart?> DeleteConfigurationPart(int id, Configuration configuration)
+    public async Task<ComputerPart?> DeleteConfigurationPart(int id, Configuration configuration, bool all = false)
     {
         ComputerPart? part = await db.ComputerParts.FindAsync(id);
         if (part == null) return null;
@@ -53,9 +53,16 @@ public class ComputerPartController(PcBuilderContext db) : ControllerBase
         if (configurationpart == null) return null;
         else
         {
-            configurationpart.Quantity--;
-            if (configurationpart.Quantity == 0) db.ConfigurationParts.Remove(configurationpart);
-            else db.ConfigurationParts.Update(configurationpart);
+            if (all)
+            {
+                db.ConfigurationParts.Remove(configurationpart);
+            }
+            else
+            {
+                configurationpart.Quantity--;
+                if (configurationpart.Quantity == 0) db.ConfigurationParts.Remove(configurationpart);
+                else db.ConfigurationParts.Update(configurationpart);
+            }
         }
 
         await db.SaveChangesAsync();
