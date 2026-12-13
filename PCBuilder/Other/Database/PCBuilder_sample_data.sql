@@ -198,42 +198,36 @@ INSERT INTO `Uzsakymas`
     (`Id`, `Sukurimo_data`, `Apmokejimo_data`, `Pristatymo_data`, `Busena`,
      `Prekiu_suma`, `Nuolaida`, `Bankas`, `Siuntos_kodas`, `FK_Paskyra`, `FK_Adresas`)
 VALUES
-    (1, '2026-11-20 09:00:00', NULL, NULL, 'Krepšelis', 389.99, 0.00, NULL, NULL, 1, 1),
     (2, '2026-11-18 13:25:00', NULL, NULL, 'Nesumokėtas', 534.90, 25.00, NULL, NULL, 2, 2),
     (3, '2026-11-10 16:40:00', '2026-11-10 16:45:00', NULL, 'Sumokėtas', 1023.99, 50.00, 'SEB', 'DEMO-SHIP-0003', 4, 3),
     (4, '2026-11-08 11:15:00', '2026-11-08 11:18:00', NULL, 'Sumokėtas', 749.00, 74.90, 'Swedbank', NULL, 6, 4),
     (5, '2026-10-29 10:05:00', '2026-10-29 10:10:00', '2026-11-02 14:30:00', 'Pristatytas', 139.99, 0.00, 'Luminor', 'DEMO-SHIP-0005', 8, 5),
     (6, '2026-10-21 14:20:00', '2026-10-21 14:24:00', '2026-10-25 12:00:00', 'Pristatytas', 104.90, 10.49, 'Artea', 'DEMO-SHIP-0006', 10, 6),
     (7, '2026-10-15 08:45:00', '2026-10-15 08:50:00', NULL, 'Atšauktas', 899.00, 89.90, 'Citadele', NULL, 1, 7),
-    (8, '2026-11-22 17:35:00', NULL, NULL, 'Krepšelis', 219.99, 0.00, NULL, NULL, 2, 8),
     (9, '2026-11-12 12:10:00', NULL, NULL, 'Nesumokėtas', 749.00, 37.45, NULL, NULL, 4, 9),
     (10, '2026-11-05 09:55:00', '2026-11-05 10:02:00', NULL, 'Sumokėtas', 139.99, 7.00, 'Urbo bankas', 'DEMO-SHIP-0010', 6, 10);
 
 INSERT INTO `Uzsakyta_dalis`
     (`Id`, `Kiekis`, `FK_Uzsakymas`, `FK_Kompiuterio_dalis`)
 VALUES
-    (1, 1, 1, 1),
     (2, 1, 2, 2),
     (3, 1, 3, 3),
     (4, 2, 4, 4),
     (5, 1, 5, 5),
     (6, 1, 6, 6),
     (7, 1, 7, 7),
-    (8, 1, 8, 8),
     (9, 2, 9, 9),
     (10, 1, 10, 10);
 
 INSERT INTO `Uzsakyta_komplektacija`
     (`Id`, `Kiekis`, `FK_Uzsakymas`, `FK_Komplektacija`)
 VALUES
-    (1, 1, 1, 1),
     (2, 1, 2, 2),
     (3, 1, 3, 3),
     (4, 1, 4, 4),
     (5, 1, 5, 5),
     (6, 1, 6, 6),
     (7, 2, 7, 7),
-    (8, 1, 8, 8),
     (9, 1, 9, 9),
     (10, 1, 10, 10);
 
@@ -251,13 +245,12 @@ VALUES
     (9, 1, 9, 9),
     (10, 1, 10, 10);
 
--- papildoma iš append.sql: penki tomo (Paskyra 1) užsakymai.
+-- papildoma iš append.sql: keturi tomo (Paskyra 1) užsakymai.
 -- Prekiu_suma = užsakytų dalių (naujausia Kaina) + užsakytų komplektacijų kainų suma.
 -- 11 Pristatytas:  d.1 429.00 + d.5 829.99 + d.4 104.90 + kompl.1 1499.99 = 2863.88
 -- 12 Sumokėtas:    d.3 219.99 + d.1 429.00 + kompl.1 1499.99 = 2148.98
 -- 13 Nesumokėtas:  d.4 104.90 + d.7 139.99 = 244.89
 -- 14 Atšauktas:    d.5 829.99 + d.3 219.99 + d.1 429.00 = 1478.97
--- 15 Krepšelis:    d.8 74.50 + d.7 139.99 = 214.49 (adresas dar nenurodytas)
 
 INSERT INTO `Uzsakymas`
     (`Id`, `Sukurimo_data`, `Apmokejimo_data`, `Pristatymo_data`, `Busena`,
@@ -266,8 +259,7 @@ VALUES
     (11, '2026-11-08 10:00:00', '2026-11-09 11:00:00', '2026-11-13 15:00:00', 'Pristatytas', 2863.88, 0.00, 'Swedbank', 'LT100001', 1, 1),
     (12, '2026-11-13 12:00:00', '2026-11-14 09:30:00', NULL, 'Sumokėtas', 2148.98, 0.00, 'SEB', 'LT100002', 1, 1),
     (13, '2026-11-18 14:00:00', NULL, NULL, 'Nesumokėtas', 244.89, 0.00, NULL, NULL, 1, 1),
-    (14, '2026-11-20 16:00:00', NULL, NULL, 'Atšauktas', 1478.97, 0.00, NULL, NULL, 1, 1),
-    (15, '2026-11-23 09:00:00', NULL, NULL, 'Krepšelis', 214.49, 0.00, NULL, NULL, 1, NULL);
+    (14, '2026-11-20 16:00:00', NULL, NULL, 'Atšauktas', 1478.97, 0.00, NULL, NULL, 1, 1);
 
 INSERT INTO `Uzsakyta_dalis`
     (`Id`, `Kiekis`, `FK_Uzsakymas`, `FK_Kompiuterio_dalis`)
@@ -281,9 +273,7 @@ VALUES
     (17, 1, 13, 7),
     (18, 1, 14, 5),
     (19, 1, 14, 3),
-    (20, 1, 14, 1),
-    (21, 1, 15, 8),
-    (22, 1, 15, 7);
+    (20, 1, 14, 1);
 
 INSERT INTO `Uzsakyta_komplektacija`
     (`Id`, `Kiekis`, `FK_Uzsakymas`, `FK_Komplektacija`)
@@ -293,4 +283,4 @@ VALUES
 
 -- Every table in PCBuilder_db.sql now has at least 10 sample rows.
 -- Uzsakymas, Uzsakyta_dalis and Uzsakyta_komplektacija additionally contain
--- tomas orders 11-15 (with parts 11-22 and configurations 11-12) from append.sql.
+-- tomas orders 11-14 (with parts 11-20 and configurations 11-12) from append.sql.
