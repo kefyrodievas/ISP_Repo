@@ -258,7 +258,7 @@ function App() {
           path="/components/:id"
           element={
             <ProtectedLayoutPage role="Pardavėjas">
-              <ComponentBuilderPage />
+              <ComponentEditPage />
             </ProtectedLayoutPage>
           }
         />
