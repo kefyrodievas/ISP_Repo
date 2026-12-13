@@ -14,12 +14,12 @@ import CartPage from '../../../Views/Orders/CartPage'
 import ComponentCatalogPage from '../../../Views/Search/ComponentCatalogPage'
 import ComponentDetailsPage from '../../../Views/Search/ComponentDetailsPage'
 import ReviewsPage from '../../../Views/Responses/ReviewsPage'
-import ReviewCreatePage from '../../../Views/Responses/ReviewCreatePage'
+import ReviewCreationPage from '../../../Views/Responses/ReviewCreationPage'
 import ReviewEditPage from '../../../Views/Responses/ReviewEditPage'
-import ReviewDeletePage from '../../../Views/Responses/ReviewDeletePage'
+import DeletionConfirmationPage from '../../../Views/Responses/DeletionConfirmationPage'
 import PriceHistoryPage from '../../../Views/Search/PriceHistoryPage'
-import AccountStatusPage from '../../../Views/Administration/AccountStatusPage'
-import HideReviewPage from '../../../Views/Administration/HideReviewPage'
+import AccountListPage from '../../../Views/Administration/AccountListPage'
+import ReviewAdministrationPage from '../../../Views/Administration/ReviewAdministrationPage'
 import ConfigurationListPage from '../../../Views/Configuration/ConfigurationListPage'
 import ConfigurationBuilderPage from '../../../Views/Configuration/ConfigurationBuilderPage'
 import ComponentBuilderPage from '../../../Views/Seller/ComponentCreatorPage'
@@ -167,7 +167,7 @@ function App() {
           path="/catalog/:id/reviews/new"
           element={
             <MainLayout>
-              <ReviewCreatePage />
+              <ReviewCreationPage />
             </MainLayout>
           }
         />
@@ -185,7 +185,7 @@ function App() {
           path="/catalog/:id/reviews/:reviewId/delete"
           element={
             <MainLayout>
-              <ReviewDeletePage />
+              <DeletionConfirmationPage />
             </MainLayout>
           }
         />
@@ -221,7 +221,7 @@ function App() {
           path="/admin/accounts"
           element={
             <ProtectedLayoutPage role="Administratorius">
-              <AccountStatusPage />
+              <AccountListPage />
             </ProtectedLayoutPage>
           }
         />
@@ -230,7 +230,7 @@ function App() {
           path="/admin/reviews"
           element={
             <ProtectedLayoutPage role="Administratorius">
-              <HideReviewPage />
+              <ReviewAdministrationPage />
             </ProtectedLayoutPage>
           }
         />
