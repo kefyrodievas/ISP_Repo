@@ -9,7 +9,7 @@ public sealed partial class CartService
         int buyer, CancellationToken token, int? selectedId = null)
     {
         var owned = db.Configurations.AsNoTracking()
-            .Where(x => EF.Property<int>(x, "OwnerId") == buyer);
+            .Where(x => x.AccountId == buyer);
         if (selectedId is int id) owned = owned.Where(x => x.Id == id);
         var builds = await owned.OrderBy(x => x.Id).ToListAsync(token);
         var result = new List<CartConfigurationOption>();

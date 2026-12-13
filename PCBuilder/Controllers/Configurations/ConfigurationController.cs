@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Reflection.Metadata.Ecma335;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PCBuilder.Data;
@@ -9,16 +9,14 @@ using PCBuilder.Models;
 
 namespace PCBuilder.Controllers;
 
-public record ConfigurationDto(int id, string name, string description, double price, IEnumerable<ComputerPartDto>? parts);
-public record PostPutConfigurationDto(string name, string description, double price);
-
 [Route("/api/configurations")]
 [Authorize(Roles = "Pirkėjas")]
-public class ConfigurationController(PcBuilderContext db) : ControllerBase
+public class ConfigurationController(PcBuilderContext db, IWebHostEnvironment environment) : ControllerBase
 {
     private readonly ComputerPartController _computerPartController = new(db);
     private readonly PriceController _priceController = new(db);
     private readonly DiscountController _discountController = new(db);
+    private readonly string criteriaFile = Path.Combine(environment.ContentRootPath, "Other", "Database", "criteria.txt");
 
     [HttpGet("")]
     public async Task<IActionResult> GetConfigurations()
@@ -51,7 +49,7 @@ public class ConfigurationController(PcBuilderContext db) : ControllerBase
                                                 .AsNoTracking()
                                                 .Where(c => c.Id == id && c.AccountId == BuyerAccountId)
                                                 .FirstOrDefaultAsync();
-        if (configuration == null) return NotFound("Komplektacija nerasta");
+        if (configuration == null) return NotFound("Komplektacija nerasta arba yra neprieinama");
 
         return Ok(new ConfigurationDto(id,
             configuration.Name,
@@ -77,18 +75,75 @@ public class ConfigurationController(PcBuilderContext db) : ControllerBase
             .FirstOrDefaultAsync();
         if (configuration == null) return NotFound("Komplektacija nerasta");
 
-        IEnumerable<ComputerPart> parts = await _computerPartController.GetConfigurationParts(configuration);
+        List<ComputerPart> parts = (await _computerPartController.GetConfigurationParts(configuration)).ToList();
 
-        List<List<ConnectorAndItsStandards>> result = new List<List<ConnectorAndItsStandards>>();
+        List<List<ConnectorAndItsStandards>> standards = new List<List<ConnectorAndItsStandards>>();
 
-        // foreach(ComputerPart part in parts) {
-        //     List<ConnectorAndItsStandards> connectors = await _computerPartController.GetConnectorTypesAndCount(part);
-        // }
+        foreach(ComputerPart part in parts) {
+            standards.Add(await _computerPartController.GetConnectorTypesAndCount(part));
+        }
 
-        // parts.Result.Select(p => _computerPartController.GetConnectorTypesAndCount(p).Result);
-        
-        // Task<IEnumerable<ConnectorAndItsStandards>> result = _computerPartController.GetConnectorTypesAndCount();
-        return Ok(result);
+        List<List<string>> incompatibilityList = new List<List<string>>();
+
+        if (System.IO.File.Exists(criteriaFile))
+        {
+            string[,] criteria;
+            string[] allCriteria = System.IO.File.ReadAllLines(criteriaFile);
+            criteria = new string[allCriteria.Length,2];
+            int ind = 0;
+            foreach(string criterion in allCriteria)
+            {
+                string[] lineparts = criterion.Split(" ");
+                criteria[ind, 0] = lineparts[0];
+                criteria[ind, 1] = lineparts[1];
+                ind++;
+            }
+
+            for (int j = 0; j < criteria.GetLength(0); j++)
+            {
+                List<ComputerPart> parts1 = new List<ComputerPart>();
+                List<ComputerPart> parts2 = new List<ComputerPart>();
+                List<List<ConnectorAndItsStandards>> standards1 = new List<List<ConnectorAndItsStandards>>();
+                List<List<ConnectorAndItsStandards>> standards2 = new List<List<ConnectorAndItsStandards>>();
+                for (int i = 0; i < parts.Count(); i++)
+                {
+                    if (parts[i].Category.ToLower().Contains(criteria[j, 0].ToLower()))
+                    {
+                        parts1.Add(parts[i]);
+                        standards1.Add(standards[i]);
+                    }
+                    else if (parts[i].Category.ToLower().Contains(criteria[j, 1].ToLower()))
+                    {
+                        parts2.Add(parts[i]);
+                        standards2.Add(standards[i]);
+                    }
+                }
+
+                if (parts1.Count() != 0 && parts2.Count() != 0)
+                {
+                    HashSet<Standard> flattened2 = new HashSet<Standard>(standards2.SelectMany(part => part)
+                                                                    .SelectMany(part => part.standards));
+
+                    for (int i = 0; i < parts1.Count(); i++)
+                    {
+                        HashSet<Standard> flattened1 = new HashSet<Standard>(standards1[i].SelectMany(connector => connector.standards));
+                        bool found = false;
+                        foreach(Standard standard in flattened1)
+                        {
+                            if (flattened2.Count(s => s.Name == standard.Name) > 0)
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) incompatibilityList.Add(new List<string> {parts1[i].Name, parts2[0].Category, parts2[0].Category + " neturi tinkamos jungties"});
+                    }
+                }
+            }
+        }
+        else return UnprocessableEntity("Įvyko klaida.");
+
+        return Ok(incompatibilityList);
     }
 
     [HttpPost("")]
@@ -155,8 +210,6 @@ public class ConfigurationController(PcBuilderContext db) : ControllerBase
         Task<ComputerPart?> result = _computerPartController.DeleteConfigurationPart(pid, configuration);
         if (result.Result == null) return NotFound("Kompiuterio dalis komplektacijoje nerasta");
         
-        // configuration.ComputerParts.Remove(result.Result);
-        // await db.SaveChangesAsync();
         return Ok("Kompiuterio dalis pašalinta iš komplektacijos");
     }
     

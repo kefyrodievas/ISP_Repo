@@ -20,3 +20,8 @@ public sealed class ConfigurationPart
     public int PartId { get; set; }
     public int ConfigurationId { get; set; }
 }
+
+public record ConfigurationDto(int id, string name, string description, double price, IEnumerable<ComputerPartDto>? parts);
+public record PostPutConfigurationDto(string name, string description, double price);
+public record ComputerPartDto(int id, string name, int quantity, double price, double discount);
+public record ConnectorAndItsStandards(ConnectorType connectorType, int connectorCount, List<Standard>? standards);

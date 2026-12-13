@@ -9,6 +9,7 @@ function ConfigurationBuilderPage() {
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
     const [price, setPrice] = useState(0);
+    const [errorMessage, setErrorMessage] = useState(null);
     let navigate = useNavigate();
 
     useEffect(() => {
@@ -22,13 +23,16 @@ function ConfigurationBuilderPage() {
                     setDescription(b.description);
                     setPrice(b.price);
                 }
-                else alert("Nepavyko");
+                else setErrorMessage(await response.text());
+            }
+            else {
+                const response = await fetch('/api/auth/me');
+                if (!response.ok) setErrorMessage("Norėdami kurti naują komplektaciją, prisijunkite kaip vartotojas");
             }
         }
         getBuild();
     }, []);
-
-    if (!build && id !== "new") {
+    if (id == "new" && errorMessage != null) {
         return (
             <section className="order-details-page">
                 <div className="page-heading">
@@ -36,9 +40,36 @@ function ConfigurationBuilderPage() {
                 </div>
 
                 <div className="order-details-empty">
-                    <h2>Komplektacija nerasta</h2>
-                    <p>Pasirinkta komplektacija neegzistuoja arba nebėra pasiekiama.</p>
+                    <p>{errorMessage}</p>
+                    
+                    <div className="order-cancel-actions">
+                        <a href="/configurations" className="secondary-button">
+                            Komplektacijos
+                        </a>
+                        <a href="/" className="primary-button">
+                            Į pagrindinį puslapį
+                        </a>
+                    </div>
+                </div>
+            </section>
+        )
+    }
+    else if (!build && id != "new") {
+        return (
+            <section className="order-details-page">
+                <div className="page-heading">
+                    <h1>Komplektacijos peržiūra</h1>
+                </div>
 
+                <div className="order-details-empty">
+                    { errorMessage == null ? (
+                        <div>
+                            <h2>Komplektacija nerasta</h2>
+                            <p>Pasirinkta komplektacija neegzistuoja arba nebėra pasiekiama.</p>
+                        </div>
+                    ) : (<p>{errorMessage}</p>)
+                    }
+                    
                     <div className="order-cancel-actions">
                         <a href="/configurations" className="secondary-button">
                             Komplektacijos
@@ -58,6 +89,7 @@ function ConfigurationBuilderPage() {
         }
         
         async function HandleSave() {
+            const message = document.getElementById("SaveErrorMessage");
             if (id == "new") {
                 const request = await fetch(URL, {
                     method: "POST",
@@ -66,11 +98,15 @@ function ConfigurationBuilderPage() {
                 });
 
                 if (request.ok) {
-                    alert("issaugota");
+                    message.textContent = "Išsaugota";
+                    message.style.color = "green";
                     const b = await request.json();
                     navigate(`/configurations`);
                 }
-                else alert("nepavyko issaugoti");
+                else {
+                    message.textContent = "Nepavyko išsaugoti";
+                    message.style.color = "red";
+                }
             }
             else {
                 const request = await fetch(`${URL}/${id}`, {
@@ -80,9 +116,13 @@ function ConfigurationBuilderPage() {
                 });
 
                 if (request.ok) {
-                    alert("issaugota");
+                    message.textContent = "Išsaugota";
+                    message.style.color = "green";
                 }
-                else alert("nepavyko issaugoti");
+                else {
+                    message.textContent = "Nepavyko išsaugoti";
+                    message.style.color = "red";
+                }
             }
         }
 
@@ -98,12 +138,13 @@ function ConfigurationBuilderPage() {
         async function HandleDelete(pid){
             tr_flag = 1;
             setTimeout(reset, 1000);
+            const message = document.getElementById("SaveErrorMessage");
             
             const response = await fetch(`${URL}/${id}/part/${pid}`, {
                 method: "DELETE"
             })
-            if (!response.ok) alert(await response.text());
-            window.location.reload();
+            if (!response.ok) message.textContent = await response.text();
+            else window.location.reload();
         }
         
         function reset(){
@@ -133,16 +174,27 @@ function ConfigurationBuilderPage() {
             var text = document.getElementById("compatibility-result-text");
 
             const response = await fetch(`${URL}/${id}/compatibility`);
-            
-            const r = await response.json()
 
-            if (response.ok)
-                text.textContent = r;
+            if (response.ok) {
+                const r = await response.json()
+                if (r.length == 0) {
+                    text.textContent = "Visos dalys dera tarpusavyje.";
+                    text.style.color = "green";
+                }
+                else {
+                    var errors = "Nedera: \n"
+                    r.forEach((curr) => {
+                        errors = errors + curr[0] + " ir " + curr[1] + ": " + curr[2] + '\n';
+                    });
+                    text.textContent = errors;
+                    text.style.color = "red";
+                }
+            }
+            else {
+                text.style.color = "red";
+                text.textContent = await response.text();
+            }
 
-            console.log(r);
-            // else text.textContent = await response.text();
-
-            text.style.color = "green";
             block.style.display = "block";
         }
 
@@ -256,7 +308,7 @@ function ConfigurationBuilderPage() {
                         </button>
 
                         <div id="compatibility-result-block" style={{display: "none", marginTop: "15px"}}>
-                            <p id="compatibility-result-text"/>
+                            <p id="compatibility-result-text" style={{whiteSpace: "pre-line"}}/>
                         </div>
 
                         <div id="changes_block" style={{marginTop: "25px"}}>
@@ -269,6 +321,7 @@ function ConfigurationBuilderPage() {
                                 Išsaugoti
                             </button>
                         </div>
+                        <p id="SaveErrorMessage" />
 
                         <div className="order-cancel-actions">
                             <a href="/configurations" className="secondary-button">

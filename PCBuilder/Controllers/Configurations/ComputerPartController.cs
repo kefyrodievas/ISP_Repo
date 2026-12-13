@@ -8,9 +8,6 @@ using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace PCBuilder.Controllers;
 
-public record ComputerPartDto(int id, string name, int quantity, double price, double discount);
-public record ConnectorAndItsStandards(ConnectorType connectorType, int connectorCount, IEnumerable<Standard>? standarts);
-
 public class ComputerPartController(PcBuilderContext db) : ControllerBase
 {
     public async Task<IEnumerable<ComputerPart>> GetConfigurationParts(Configuration configuration)
@@ -76,34 +73,25 @@ public class ComputerPartController(PcBuilderContext db) : ControllerBase
         var connectors = db.PhysicalConnectors
             .AsNoTracking()
             .Where(p => p.ComputerPartId == part.Id)
-            .Join(db.ConnectorTypes, connid => connid.Id,
+            .Join(db.ConnectorTypes, connid => connid.ConnectorTypeId,
                 conntype => conntype.Id, (connid, conntype) => new { Connector = conntype, connid.Quantity });
         
         List<ConnectorAndItsStandards> list = new List<ConnectorAndItsStandards>();
+        List<Standard> standards = db.Standards.AsNoTracking().ToList();
+        List<ConnectorTypeStandard> connectortypestandards = db.ConnectorTypeStandards.AsNoTracking().ToList();
 
         foreach(var connector in connectors)
         {
             list.Add(new ConnectorAndItsStandards(
                 connector.Connector,
                 connector.Quantity,
-                db.ConnectorTypeStandards.Where(s => s.ConnectorId == connector.Connector.Id)
+                connectortypestandards
+                    .Where(s => s.ConnectorId == connector.Connector.Id)
                     .Select(s => s.StandardId)
-                    .Join(db.Standards, standardid => standardid, standard => standard.Id, (standardid, standard) => standard).ToList()
+                    .Join(standards, standardid => standardid, standard => standard.Id, (standardid, standard) => standard).ToList()
             ));
         }
         return list;
-        // return await db.PhysicalConnectors
-        //     .AsNoTracking()
-        //     .Where(p => p.ComputerPartId == part.Id)
-        //     .Join(db.ConnectorTypes, connid => connid.Id,
-        //         conntype => conntype.Id, (connid, conntype) => new { Connector = conntype, connid.Quantity })
-        //     .Select(p => new ConnectorAndItsStandards(
-        //         p.Connector,
-        //         p.Quantity,
-        //     db.ConnectorTypeStandards.Where(s => s.ConnectorId == p.Connector.Id)
-        //             .Select(s => s.StandardId)
-        //             .Join(db.Standards, standardid => standardid, standard => standard.Id, (standardid, standard) => standard).ToList()
-        //     )).ToListAsync();
     }
     
 }

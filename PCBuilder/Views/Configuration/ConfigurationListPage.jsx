@@ -1,33 +1,32 @@
 import { useState, useEffect } from 'react';
+import { useApi } from '../../Services/Api/Shared/apiClient'
 import ConfigurationCart from '../Orders/ConfigurationCart'
 
 const URL = "/api/configurations";
 
 function ConfigurationListPage() {
-    const [builds, setBuilds] = useState([]);
+    const { data: builds, errorcomponent, loadingcomponent } = useApi(`/api/configurations`)
     const [loading, setLoading] = useState(true)
     const [deleteId, setDeleteId] = useState(null);
+    const [errorMessage, setErrorMessage] = useState("");
 
-    useEffect(() => {
-        async function loadBuilds() {
-            setLoading(true);
+    // useEffect(() => {
+    //     async function loadBuilds() {
+    //         setLoading(true);
 
-            const response = await fetch(URL)
-            if (response.ok) {
-                setBuilds(await response.json());
-            }
-            else if (response.status === 401) {
-                alert("Norėdami peržiūrėti komplektacijas, prisijunkite kaip pirkėjas")
-            }
-            else {
-                alert("Įvyko klaida")
-            }
+    //         const response = await fetch(URL)
+    //         if (response.ok) {
+    //             setBuilds(await response.json());
+    //         }
+    //         else {
+    //             setErrorMessage
+    //         }
 
-            setLoading(false);
-        }
-        loadBuilds();
+    //         setLoading(false);
+    //     }
+    //     loadBuilds();
 
-    }, []);
+    // }, []);
 
     useEffect(() => {}, [deleteId])
     
@@ -68,7 +67,11 @@ function ConfigurationListPage() {
                     </thead>
 
                     <tbody>
-                    {loading ? null : (builds.map((build) => (
+                    {builds == null ? (
+                        errorcomponent == null ?
+                            (<h4>Išsaugotų komplektacijų nėra</h4>) :
+                            (<h4>{errorcomponent}</h4>)
+              ) : (builds.map((build) => (
                         <tr key={build.id}>
                             <td>{build.id}</td>
                             <td>{build.name}</td>
@@ -77,7 +80,7 @@ function ConfigurationListPage() {
                                     {build.parts.map(part => part.name).slice(0, 3).join(', ') + '...'}
                                 </span>
                             </td>
-                            <td><ConfigurationCart build={build.id} /></td>
+                            <td><ConfigurationCart build={build} /></td>
                             <td>
                                 <a
                                     href={`/configurations/${build.id}/build`}

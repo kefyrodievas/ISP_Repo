@@ -14,6 +14,7 @@ function ComponentDetailsPage() {
   const [activeImage, setActiveImage] = useState(0)
   const { data: builds, errorcomponent, loadingcomponent } = useApi(`/api/configurations`)
   const [selectedConfiguration, setSelectedConfiguration] = useState(null)
+  const [adderror, setAdderror] = useState(null);
 
   if (loading || error || !component) {
     return (
@@ -73,13 +74,13 @@ function ComponentDetailsPage() {
           method: "PUT"
         });
       if (result.ok) {
-        alert("Kompiuterio dalis pridėta prie komplektacijos sėkmingai");
+        setAdderror("Kompiuterio dalis pridėta prie komplektacijos sėkmingai");
       }
-      else alert("Nepavyko pridėti kompiuterio dalies prie komplektacijos");
+      else setAdderror("Nepavyko pridėti kompiuterio dalies prie komplektacijos");
 
-      const r = document.getElementById(`configuration${id}`);
-      r.style.backgroundColor = "#ebebeb";
-      setSelectedConfiguration(id);
+      const r = document.getElementById(`configuration${selectedConfiguration}`);
+      r.style.backgroundColor = "transparent";
+      setSelectedConfiguration(null);
 
       var block = document.getElementById("configuration-select-block");
       if (block.style.display == "block") block.style.display = "none";
@@ -154,6 +155,8 @@ function ComponentDetailsPage() {
           </a>
         </div>
 
+        {adderror == null ? (null) : (<h4>{adderror}</h4>)}
+
         <div id="configuration-select-block" style={{display: "none", marginTop: "15px"}}>
           
             {
@@ -170,7 +173,7 @@ function ComponentDetailsPage() {
               )) : (
                 errorcomponent == null ?
                     (<h4>Išsaugotų komplektacijų nėra</h4>) :
-                    (<h4>errorcomponent</h4>)
+                    (null)
               )
             }
 
