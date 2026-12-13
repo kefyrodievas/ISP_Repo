@@ -8,7 +8,7 @@ using PCBuilder.Models;
 namespace PCBuilder.Controllers;
 
 [Route("/api/catalog")]
-public sealed class CatalogController(PcBuilderContext db, RatingController ratings) : ControllerBase, IActionFilter, IExceptionFilter
+public sealed class SearchController(PcBuilderContext db, RatingController ratings) : ControllerBase, IActionFilter, IExceptionFilter
 {
 
     private ObjectResult Error(int status, string message) =>
@@ -40,7 +40,7 @@ public sealed class CatalogController(PcBuilderContext db, RatingController rati
             }
 
             context.HttpContext.RequestServices
-                .GetRequiredService<ILogger<CatalogController>>()
+                .GetRequiredService<ILogger<SearchController>>()
                 .LogError(context.Exception, "Database error");
 
             context.Result = new ObjectResult(new { message = "Duomenų bazės klaida. Patikrinkite, ar duomenų bazė veikia." })
