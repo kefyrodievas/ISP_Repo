@@ -1,17 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatEuro, formatNumber, formatStars } from '../../Services/Utilities/Shared/format'
-import { saveCart } from '../../Services/Data/Orders/cartModel'
 
 function CatalogProductCard({ product, view }) {
   const [added, setAdded] = useState(false)
   const link = `/components/${product.id}`
   const inStock = product.stock > 0
 
-  function HandleAddToCart() {
-    saveCart(product.id, 1)
-    setAdded(true)
-  }
 
   return (
     <article className={view === 'list' ? 'catalog-card is-list' : 'catalog-card'}>
