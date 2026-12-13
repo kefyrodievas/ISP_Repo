@@ -179,30 +179,6 @@ function SalesReportPage() {
                                             ))}
                                         </tbody>
                                     </table>
- 
-                                    <h3>Pagal dienas</h3>
-                                    <div className="ce-scroll">
-                                        <table className="orders-table">
-                                            <thead>
-                                                <tr><th>Data</th><th>Užsakymai</th><th>Vienetai</th><th>Pajamos</th><th></th></tr>
-                                            </thead>
-                                            <tbody>
-                                                {report.daily.map((d) => (
-                                                    <tr key={d.date}>
-                                                        <td>{dayOnly(d.date)}</td>
-                                                        <td>{d.orders}</td>
-                                                        <td>{d.units}</td>
-                                                        <td>{money(d.revenue)}</td>
-                                                        <td className="ce-bar-cell">
-                                                            <div className="ce-bar">
-                                                                <span style={{ width: maxDaily ? `${(d.revenue / maxDaily) * 100}%` : 0 }} />
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
                                 </>
                             )}
                         </>
