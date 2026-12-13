@@ -68,7 +68,7 @@ public sealed partial class CartService(PcBuilderContext context)
             foreach (var build in builds)
             {
                 var owned = await db.Configurations.AnyAsync(x => x.Id == build.ConfigurationId &&
-                    EF.Property<int>(x, "OwnerId") == cart.BuyerId, token);
+                    x.AccountId == cart.BuyerId, token);
                 var quote = owned ? await GetCartConfigurationAsync(build.ConfigurationId, build.Quantity, token) : null;
                 lines.Add(new(build.Id, "configuration", build.ConfigurationId, build.Quantity, quote));
             }

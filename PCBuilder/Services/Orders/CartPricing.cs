@@ -82,7 +82,7 @@ public sealed partial class CartService
             .FirstOrDefaultAsync(cancellationToken);
         return promotion is null ? 0m : ToDecimal(promotion.Value);
     }
-    private async Task<ConfigurationPricing?> ReadConfigurationPricingAsync(
+    internal async Task<ConfigurationPricing?> ReadConfigurationPricingAsync(
         int configurationId,
         DateTime effectiveDate,
         CancellationToken cancellationToken)
@@ -99,26 +99,24 @@ public sealed partial class CartService
             .AsNoTracking()
             .Where(x => x.ConfigurationId == configurationId)
             .ToListAsync(cancellationToken);
-        if (components.Count == 0 || components.Any(x => x.Quantity <= 0) || storedConfiguration.Price <= 0)
+        if (components.Count == 0 || components.Any(x => x.Quantity <= 0))
             return null;
         decimal componentGross = 0;
         decimal componentDiscount = 0;
         foreach (var component in components)
         {
             var componentPrice = await GetPriceAtAsync(
-                component.PartId, effectiveDate, cancellationToken) ?? 0m;
-            var componentDiscountPercent = await GetPromotionAtAsync(
                 component.PartId, effectiveDate, cancellationToken);
-            var lineGross = componentPrice * component.Quantity;
+            if (componentPrice is null or <= 0m) return null;
+            var componentDiscountPercent = await GetActivePromotionPercentAsync(
+                component.PartId, effectiveDate, cancellationToken);
+            var lineGross = componentPrice.Value * component.Quantity;
             componentGross += lineGross;
             componentDiscount += CalculateDiscount(lineGross, componentDiscountPercent);
         }
 
-        var unitPrice = ToDecimal(storedConfiguration.Price);
-        var discountPercent = unitPrice > 0 && componentGross > 0
-            ? Math.Min(componentDiscount / unitPrice * 100m, 100m)
-            : 0m;
-        return new ConfigurationPricing(storedConfiguration.Name, unitPrice, discountPercent);
+        var discountPercent = Math.Min(componentDiscount / componentGross * 100m, 100m);
+        return new ConfigurationPricing(storedConfiguration.Name, componentGross, discountPercent);
     }
 
     private async Task<decimal?> GetPriceAtAsync(
@@ -153,32 +151,6 @@ public sealed partial class CartService
             .Select(x => (double?)x.Amount)
             .FirstOrDefaultAsync(cancellationToken);
         return price is null ? null : ToDecimal(price.Value);
-    }
-
-    private async Task<decimal> GetPromotionAtAsync(
-        int partId,
-        DateTime effectiveDate,
-        CancellationToken cancellationToken)
-    {
-        var dates = new[] { effectiveDate, DateTime.UtcNow };
-        foreach (var date in dates)
-        {
-            var promotion = await db.Promotions
-                .AsNoTracking()
-                .Where(x => x.ComputerPartId == partId &&
-                            x.StartDate <= date &&
-                            x.EndDate >= date)
-                .OrderByDescending(x => x.StartDate)
-                .ThenByDescending(x => x.Id)
-                .Select(x => (double?)x.Percent)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (promotion is not null)
-            {
-                return ToDecimal(promotion.Value);
-            }
-        }
-
-        return 0m;
     }
 
     private static decimal CalculateDiscount(decimal productSum, decimal discountPercent) =>
